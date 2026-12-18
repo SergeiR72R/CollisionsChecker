@@ -62,8 +62,8 @@ const app = ( page, fn ) => page.evaluate( fn );
 
 // ---------- сеанс 1: первая проверка ----------
 let page = await newPage();
-await page.fill( '#inUser', 'Иванов' );
-await page.fill( '#inTitle', 'Корпус 1, ось А' );
+await page.fill( '#inUser', 'Müller' );
+await page.fill( '#inTitle', 'Gebäude 1, Achse A' );
 await page.setInputFiles( '#inSite', data( 'site.fbx' ) );
 await page.waitForFunction( () => window.__app.state.models.length === 1 );
 await page.setInputFiles( '#inScaffold', data( 'scaffold.stl' ) );
@@ -93,11 +93,20 @@ await shot( page, '1-models.png' );
 await page.click( '#btnRun' );
 await page.waitForFunction( () => window.__app.state.checked );
 assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES );
+assert.equal( await count( page, '#inTol' ), 0 ); // допуска больше нет
+assert.match( await page.locator( '#runInfo' ).innerText(), /20 Kollisionen, 24 Berührungen ohne Durchdringung \(ausgeblendet\)/ );
+// Касания можно показать — опорные пластины на основании.
+await page.check( '#chkTouches' );
+assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES + 24 );
+await page.uncheck( '#chkTouches' );
+assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES );
+// Логотип встроен в файл.
+assert.ok( ( await page.locator( '#logo' ).getAttribute( 'src' ) ).startsWith( 'data:image/png;base64,' ) );
 
 // Выбор, статусы и клавиши.
 await page.locator( '#clashList .item' ).first().click();
 await page.waitForTimeout( 200 );
-assert.match( await page.locator( '#details' ).innerText(), /№1[\s\S]*Трубопровод Т1[\s\S]*124 мм/ );
+assert.match( await page.locator( '#details' ).innerText(), /Nr\. 1[\s\S]*Rohrleitung R1[\s\S]*124 mm/ );
 await shot( page, '2-dim.png' );
 await page.keyboard.press( 'd' );
 await shot( page, '3-pair.png' );
@@ -106,7 +115,7 @@ await page.keyboard.press( 'd' );
 assert.equal( await app( page, () => window.__app.state.settings.display ), 'dim' );
 await page.keyboard.press( '2' );
 assert.equal( await app( page, () => window.__app.state.selected.status ), 'active' );
-await page.fill( '#inComment', 'Поднять ригель на 150 мм' );
+await page.fill( '#inComment', 'Riegel um 150 mm anheben' );
 await page.locator( '#viewport' ).click( { position: { x: 30, y: 300 } } );
 await page.keyboard.press( 'v' );
 assert.ok( await app( page, () => !! window.__app.state.selected.view ) );
@@ -115,7 +124,7 @@ assert.equal( await app( page, () => window.__app.state.selected.id ), 2 );
 await page.keyboard.press( 'Space' );
 assert.deepEqual( await app( page, () => [ window.__app.state.records[ 1 ].status, window.__app.state.selected.id ] ), [ 'fixed', 3 ] );
 // анкер в стене отмечаем исправленным: в новой модели лесов он действительно убран
-await page.locator( '#clashList .item', { hasText: 'Стена по оси А' } ).first().click();
+await page.locator( '#clashList .item', { hasText: 'Wand Achse A' } ).first().click();
 await page.keyboard.press( '3' );
 const anchorId = await app( page, () => window.__app.state.selected.id );
 
@@ -130,24 +139,24 @@ assert.ok( await count( page, '#clashList .item' ) < EXPECTED_CLASHES );
 await page.locator( '#clashList .group' ).first().click();
 await shot( page, '4-groups.png' );
 await page.selectOption( '#selGroup', 'none' );
-await page.fill( '#inSearch', 'ригель' );
+await page.fill( '#inSearch', 'riegel' );
 assert.equal( await count( page, '#clashList .item' ), 1 );
 await page.fill( '#inSearch', '' );
 
 // Проект и отчёты.
 const projectPath = await save( page, () => page.click( '#btnSave' ), 'project.clash.json' ); // латиница: в контейнере без локали Chromium теряет файлы с кириллицей в имени
 const project = JSON.parse( readFileSync( projectPath, 'utf8' ) );
-assert.equal( project.title, 'Корпус 1, ось А' );
+assert.equal( project.title, 'Gebäude 1, Achse A' );
 assert.equal( project.records.length, EXPECTED_CLASHES );
-assert.equal( project.records[ 0 ].comment, 'Поднять ригель на 150 мм' );
-assert.equal( project.records[ 0 ].by, 'Иванов' );
+assert.equal( project.records[ 0 ].comment, 'Riegel um 150 mm anheben' );
+assert.equal( project.records[ 0 ].by, 'Müller' );
 assert.ok( project.records[ 0 ].view );
 assert.equal( project.models[ 1 ].placement.x, SITE_ORIGIN[ 0 ] );
 await page.click( '#btnReport' );
 const reportPath = await save( page, () => page.click( '#btnReportHtml' ), 'report.html' );
 const report = readFileSync( reportPath, 'utf8' );
 assert.equal( ( report.match( /<img src="data:image\/jpeg/g ) || [] ).length, EXPECTED_CLASHES );
-assert.ok( report.includes( 'Поднять ригель на 150 мм' ) );
+assert.ok( report.includes( 'Riegel um 150 mm anheben' ) );
 await page.click( '#btnReport' );
 const csv = readFileSync( await save( page, () => page.click( '#btnReportCsv' ), 'report.csv' ), 'utf8' );
 assert.equal( csv.trim().split( '\r\n' ).length, EXPECTED_CLASHES + 1 );
@@ -181,9 +190,9 @@ const st = await app( page, () => {
 	};
 
 } );
-assert.deepEqual( st, { title: 'Корпус 1, ось А', gone: 2, fresh: [ 21 ], first: [ 'active', 'Поднять ригель на 150 мм', true, true ], second: 'fixed', total: 21 } );
+assert.deepEqual( st, { title: 'Gebäude 1, Achse A', gone: 2, fresh: [ 21 ], first: [ 'active', 'Riegel um 150 mm anheben', true, true ], second: 'fixed', total: 21 } );
 assert.equal( await app( page, () => window.__app.state.records.find( ( r ) => r.status === 'gone' && r.prevStatus === 'fixed' )?.id ), anchorId );
-assert.match( await page.locator( '#runInfo' ).innerText(), /новых 1, устранено 2/ );
+assert.match( await page.locator( '#runInfo' ).innerText(), /neu 1, entfallen 2/ );
 // №2 отмечено исправленным, но в новой модели осталось — должно быть видно.
 assert.equal( await count( page, '#clashList .item[data-id="2"] .tag' ), 1 );
 // Сохранённый вид восстанавливается.

@@ -39,7 +39,7 @@ function readAscii( buf ) {
 	const out = [];
 	let m;
 	while ( ( m = re.exec( text ) ) ) out.push( + m[ 1 ], + m[ 2 ], + m[ 3 ] );
-	if ( out.length === 0 || out.length % 9 !== 0 ) throw new Error( 'STL: не удалось прочитать треугольники' );
+	if ( out.length === 0 || out.length % 9 !== 0 ) throw new Error( 'STL: Dreiecke konnten nicht gelesen werden' );
 	return Float32Array.from( out );
 
 }
@@ -119,16 +119,16 @@ function components( vertCount, index ) {
 
 }
 
-export async function parseStl( file, { onProgress = () => {}, maxChunkVertices, label = 'Элемент' } = {} ) {
+export async function parseStl( file, { onProgress = () => {}, maxChunkVertices, label = 'Element' } = {} ) {
 
-	onProgress( 0.05, 'Чтение STL…' );
+	onProgress( 0.05, 'STL wird gelesen …' );
 	const buf = await file.arrayBuffer();
 	const pos = isBinaryStl( buf ) ? readBinary( buf ) : readAscii( buf );
-	onProgress( 0.3, 'Склейка вершин…' );
+	onProgress( 0.3, 'Punkte werden zusammengeführt …' );
 	await new Promise( ( r ) => setTimeout( r, 0 ) );
 	const { verts, index } = weld( pos );
 	const vertCount = verts.length / 3;
-	onProgress( 0.5, 'Разбиение на элементы…' );
+	onProgress( 0.5, 'Aufteilung in Elemente …' );
 	await new Promise( ( r ) => setTimeout( r, 0 ) );
 	const root = components( vertCount, index );
 
@@ -189,7 +189,7 @@ export async function parseStl( file, { onProgress = () => {}, maxChunkVertices,
 		builder.addObject( `${label} ${c + 1}`, SCAFFOLD_COLOR, positions, tris );
 		if ( c % 2000 === 0 ) {
 
-			onProgress( 0.5 + 0.5 * c / compCount, `Элементы: ${c} из ${compCount}` );
+			onProgress( 0.5 + 0.5 * c / compCount, `Elemente: ${c} von ${compCount}` );
 			await new Promise( ( r ) => setTimeout( r, 0 ) );
 
 		}

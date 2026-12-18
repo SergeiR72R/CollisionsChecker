@@ -1,41 +1,44 @@
 // Отчёт: самодостаточная HTML-страница со снимками (печатается в PDF из браузера)
-// и таблица CSV для Excel.
+// и таблица CSV для Excel. Язык отчёта — немецкий.
 
 import { statusLabel } from './records.js';
 
 const esc = ( s ) => String( s ?? '' ).replace( /[&<>"]/g, ( c ) => ( { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } )[ c ] );
-const fmt = ( v ) => v.toLocaleString( 'ru-RU', { minimumFractionDigits: 3, maximumFractionDigits: 3 } );
-const date = ( iso ) => iso ? new Date( iso ).toLocaleString( 'ru-RU', { dateStyle: 'short', timeStyle: 'short' } ) : '';
+const fmt = ( v ) => v.toLocaleString( 'de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 } );
+const date = ( iso ) => iso ? new Date( iso ).toLocaleString( 'de-DE', { dateStyle: 'short', timeStyle: 'short' } ) : '';
 
 const STATUS_COLORS = { new: '#d64545', active: '#ef7c00', fixed: '#81b71a', ok: '#8a94a0', gone: '#035081' };
+const DEFAULT_TITLE = 'Kollisionsbericht Gerüst';
 
-// rows: [{ rec, image }] — image может отсутствовать.
-export function buildHtmlReport( { title, user, models, tolerance, rows, total, imagesLimit } ) {
+// rows: [{ rec, image }] — image может отсутствовать. logo — data URI логотипа или пусто.
+export function buildHtmlReport( { title, user, models, rows, total, imagesLimit, logo } ) {
 
 	const counts = {};
 	for ( const { rec } of rows ) counts[ rec.status ] = ( counts[ rec.status ] || 0 ) + 1;
 	const summary = Object.entries( counts ).map( ( [ s, n ] ) => `<span class="chip" style="--c:${STATUS_COLORS[ s ]}">${esc( statusLabel( s ) )}: ${n}</span>` ).join( ' ' );
-	const modelRows = models.map( ( m ) => `<tr><td>${m.role === 'site' ? 'Площадка' : 'Леса'}</td><td>${esc( m.name )}</td></tr>` ).join( '' );
+	const modelRows = models.map( ( m ) => `<tr><th>${m.role === 'site' ? 'Bestandsmodell' : 'Gerüstmodell'}</th><td>${esc( m.name )}</td></tr>` ).join( '' );
 	const cards = rows.map( ( { rec, image } ) => `
 <section class="card">
-	<div class="head"><span class="num">№${rec.id}</span><span class="chip" style="--c:${STATUS_COLORS[ rec.status ]}">${esc( statusLabel( rec.status ) )}</span><span class="depth">${rec.depth ? `глубина ≈ ${Math.round( rec.depth * 1000 )} мм` : ''}</span></div>
+	<div class="head"><span class="num">Nr. ${rec.id}</span><span class="chip" style="--c:${STATUS_COLORS[ rec.status ]}">${esc( statusLabel( rec.status ) )}</span><span class="depth">${rec.depth ? `Eindringtiefe ≈ ${Math.round( rec.depth * 1000 )} mm` : ''}</span></div>
 	<div class="body">
-		${image ? `<img src="${image}" alt="Вид столкновения №${rec.id}">` : ''}
+		${image ? `<img src="${image}" alt="Ansicht Kollision Nr. ${rec.id}">` : ''}
 		<table>
-			<tr><th>Объект площадки</th><td>${esc( rec.siteName )}</td></tr>
-			<tr><th>Элемент лесов</th><td>${esc( rec.scaffoldName )}</td></tr>
-			<tr><th>Точка, м</th><td>X ${fmt( rec.point[ 0 ] )} · Y ${fmt( rec.point[ 1 ] )} · Z ${fmt( rec.point[ 2 ] )}</td></tr>
-			${rec.comment ? `<tr><th>Комментарий</th><td>${esc( rec.comment )}</td></tr>` : ''}
-			${rec.by || rec.updated !== rec.created ? `<tr><th>Изменено</th><td>${esc( rec.by )} ${esc( date( rec.updated ) )}</td></tr>` : ''}
+			<tr><th>Bestandsobjekt</th><td>${esc( rec.siteName )}</td></tr>
+			<tr><th>Gerüstelement</th><td>${esc( rec.scaffoldName )}</td></tr>
+			<tr><th>Punkt, m</th><td>X ${fmt( rec.point[ 0 ] )} · Y ${fmt( rec.point[ 1 ] )} · Z ${fmt( rec.point[ 2 ] )}</td></tr>
+			${rec.comment ? `<tr><th>Kommentar</th><td>${esc( rec.comment )}</td></tr>` : ''}
+			${rec.by || rec.updated !== rec.created ? `<tr><th>Geändert</th><td>${esc( rec.by )} ${esc( date( rec.updated ) )}</td></tr>` : ''}
 		</table>
 	</div>
 </section>` ).join( '' );
 
 	return `<!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><title>${esc( title || 'Отчёт о столкновениях лесов' )}</title>
+<html lang="de"><head><meta charset="utf-8"><title>${esc( title || DEFAULT_TITLE )}</title>
 <style>
 body{font:13px/1.45 "Segoe UI",system-ui,sans-serif;color:#1c2b39;margin:0;background:#f5f5f5}
 .page{max-width:1000px;margin:0 auto;padding:24px;background:#fff}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:6px}
+.top img{height:42px}
 h1{font-size:22px;color:#035081;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px;border-left:6px solid #9dc43b;padding-left:12px}
 .meta{color:#6d6d6d;margin:0 0 16px 18px}
 table{border-collapse:collapse;width:100%}
@@ -47,17 +50,17 @@ td{padding:3px 0;word-break:break-word;vertical-align:top}
 .num{font-weight:700;color:#035081;font-size:15px}
 .depth{margin-left:auto;color:#d64545;font-weight:600}
 .body{display:flex;gap:14px;padding:12px}
-
 .body table{flex:1;align-self:flex-start}
 .body img{width:48%;border-radius:4px;border:1px solid #dfdfdf;align-self:flex-start}
 .note{color:#a35a00}
 @media print{body{background:#fff}.page{padding:0}}
 </style></head><body><div class="page">
-<h1>${esc( title || 'Отчёт о столкновениях лесов' )}</h1>
-<p class="meta">Сформирован ${esc( date( new Date().toISOString() ) )}${user ? ` · ${esc( user )}` : ''} · допуск ${tolerance} мм</p>
+<div class="top"><div><h1>${esc( title || DEFAULT_TITLE )}</h1>
+<p class="meta">Erstellt am ${esc( date( new Date().toISOString() ) )}${user ? ` · ${esc( user )}` : ''}</p></div>
+${logo ? `<img src="${logo}" alt="promaintain">` : ''}</div>
 <table style="margin-bottom:10px">${modelRows}</table>
-<p>В отчёте столкновений: <b>${rows.length}</b>${total !== rows.length ? ` из ${total} (по текущему фильтру)` : ''}. ${summary}</p>
-${imagesLimit && rows.length > imagesLimit ? `<p class="note">Снимки сделаны для первых ${imagesLimit} столкновений. Чтобы получить снимки остальных, сузьте фильтр и сформируйте отчёт ещё раз.</p>` : ''}
+<p>Kollisionen im Bericht: <b>${rows.length}</b>${total !== rows.length ? ` von ${total} (aktueller Filter)` : ''}. ${summary}</p>
+${imagesLimit && rows.length > imagesLimit ? `<p class="note">Bilder wurden für die ersten ${imagesLimit} Kollisionen erstellt. Für Bilder der übrigen den Filter eingrenzen und den Bericht erneut erstellen.</p>` : ''}
 ${cards}
 </div></body></html>`;
 
@@ -74,8 +77,9 @@ export function buildCsv( records ) {
 		return `"${s.replace( /"/g, '""' )}"`;
 
 	};
+
 	const num = ( v ) => String( v ).replace( '.', ',' );
-	const head = [ '№', 'Статус', 'Глубина, мм', 'Объект площадки', 'Элемент лесов', 'X, м', 'Y, м', 'Z, м', 'Комментарий', 'Кто изменил', 'Когда', 'Файл площадки', 'Файл лесов' ];
+	const head = [ 'Nr.', 'Status', 'Eindringtiefe, mm', 'Bestandsobjekt', 'Gerüstelement', 'X, m', 'Y, m', 'Z, m', 'Kommentar', 'Geändert von', 'Geändert am', 'Bestandsmodell', 'Gerüstmodell' ];
 	const lines = [ head.map( cell ).join( ';' ) ];
 	for ( const r of records ) {
 

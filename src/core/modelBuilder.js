@@ -132,7 +132,7 @@ export class ModelBuilder {
 		for ( let i = 0; i < triCount * 3; i ++ ) {
 
 			const v = indices[ i ];
-			if ( v >= vCount ) throw new Error( `Индекс вершины ${v} вне диапазона в объекте «${name}»` );
+			if ( v >= vCount ) throw new Error( `Punktindex ${v} außerhalb des Bereichs im Objekt „${name}“` );
 			ia[ q ++ ] = vStart + v;
 
 		}

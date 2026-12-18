@@ -10,16 +10,22 @@ import { Box3, Vector3 } from 'three';
 import { objectBox } from './sceneModel.js';
 
 export const STATUSES = [
-	{ id: 'new', label: 'Новое', key: '1' },
-	{ id: 'active', label: 'В работе', key: '2' },
-	{ id: 'fixed', label: 'Исправлено', key: '3' },
-	{ id: 'ok', label: 'Допустимо', key: '4' },
-	{ id: 'gone', label: 'Устранено', auto: true },
+	{ id: 'new', label: 'Neu', key: '1' },
+	{ id: 'active', label: 'In Bearbeitung', key: '2' },
+	{ id: 'fixed', label: 'Behoben', key: '3' },
+	{ id: 'ok', label: 'Zulässig', key: '4' },
+	{ id: 'gone', label: 'Entfallen', auto: true },
 ];
 
 export const statusLabel = ( id ) => STATUSES.find( ( s ) => s.id === id )?.label || id;
 
 const MATCH_TOLERANCE = 0.03; // м
+
+// Любое проникновение считается столкновением. Порог нужен только чтобы отличить
+// касание (опора стоит на плите: глубина 0 с точностью до погрешности float32)
+// от настоящего пересечения.
+export const TOUCH_EPS = 0.0001; // м = 0,1 мм
+export const isTouch = ( depth ) => ! ( depth >= TOUCH_EPS );
 
 const _box = new Box3(), _c = new Vector3(), _s = new Vector3();
 const r3 = ( v ) => Math.round( v * 1000 ) / 1000;
@@ -127,14 +133,14 @@ export function mergeCheck( records, clashes, { sceneOrigin, now } ) {
 
 }
 
-// Создаёт записи для найденных пар глубже допуска, у которых записи ещё нет.
+// Создаёт записи для найденных пересечений (и касаний, если includeTouches), у которых записи ещё нет.
 // Возвращает следующий свободный номер.
-export function createRecords( records, clashes, { tolerance, sceneOrigin, now, nextNumber, markNew } ) {
+export function createRecords( records, clashes, { includeTouches = false, sceneOrigin, now, nextNumber, markNew } ) {
 
 	let created = 0;
 	for ( const clash of clashes ) {
 
-		if ( clash.record || clash.depth <= 0 || clash.depth < tolerance ) continue;
+		if ( clash.record || ( ! includeTouches && isTouch( clash.depth ) ) ) continue;
 		const rec = {
 			id: nextNumber ++,
 			sig: clash.sig || clashSignature( clash, sceneOrigin ),
@@ -168,7 +174,7 @@ export function serializeRecord( rec ) {
 
 export function deserializeRecord( data ) {
 
-	if ( ! data || typeof data.id !== 'number' || ! data.sig?.site || ! data.sig?.scaffold || ! Array.isArray( data.point ) ) throw new Error( 'Повреждённая запись о столкновении' );
+	if ( ! data || typeof data.id !== 'number' || ! data.sig?.site || ! data.sig?.scaffold || ! Array.isArray( data.point ) ) throw new Error( 'Beschädigter Kollisionseintrag' );
 	return {
 		comment: '', view: null, by: '', depth: 0, siteName: '', scaffoldName: '', siteModel: '', scaffoldModel: '',
 		...data,

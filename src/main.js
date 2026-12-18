@@ -5,16 +5,17 @@ import { parseStl } from './loaders/stl.js';
 import { parseWithThree } from './loaders/generic.js';
 import { createSceneModel, updateMatrix, worldAnchor, metersPerUnit, modelBox, mainGroupBox, UNITS } from './core/sceneModel.js';
 import { findClashes } from './core/clash.js';
-import { STATUSES, statusLabel, mergeCheck, createRecords } from './core/records.js';
+import { STATUSES, mergeCheck, createRecords, isTouch } from './core/records.js';
 import { buildProject, parseProject, PROJECT_EXTENSION } from './core/project.js';
 import { buildHtmlReport, buildCsv } from './core/report.js';
 
 const $ = ( id ) => document.getElementById( id );
 const esc = ( s ) => String( s ?? '' ).replace( /[&<>"]/g, ( c ) => ( { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } )[ c ] );
-const fmtInt = ( n ) => n.toLocaleString( 'ru-RU' );
-const fmtM = ( v ) => v.toLocaleString( 'ru-RU', { minimumFractionDigits: 3, maximumFractionDigits: 3 } );
-const fmtSize = ( b ) => b > 1e9 ? `${( b / 1e9 ).toFixed( 2 )} ГБ` : `${( b / 1e6 ).toFixed( 1 )} МБ`;
-const fmtDate = ( iso ) => iso ? new Date( iso ).toLocaleString( 'ru-RU', { dateStyle: 'short', timeStyle: 'short' } ) : '';
+const fmtInt = ( n ) => n.toLocaleString( 'de-DE' );
+const fmtM = ( v ) => v.toLocaleString( 'de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 } );
+const fmtM1 = ( v ) => v.toLocaleString( 'de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 } );
+const fmtSize = ( b ) => b > 1e9 ? `${( b / 1e9 ).toLocaleString( 'de-DE', { maximumFractionDigits: 2 } )} GB` : `${( b / 1e6 ).toLocaleString( 'de-DE', { maximumFractionDigits: 1 } )} MB`;
+const fmtDate = ( iso ) => iso ? new Date( iso ).toLocaleString( 'de-DE', { dateStyle: 'short', timeStyle: 'short' } ) : '';
 const tick = () => new Promise( ( r ) => setTimeout( r, 0 ) );
 const MAX_RENDER = 2000;
 const REPORT_IMAGES = 300;
@@ -33,7 +34,7 @@ const state = {
 	stale: false,
 	selected: null,
 	visible: [], // записи в порядке списка
-	settings: { tolerance: 3, clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
+	settings: { showTouches: false, clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
 	filters: { statuses: new Set( [ 'new', 'active', 'fixed', 'ok' ] ), text: '' },
 	collapsed: new Set(),
 	pending: null, // модели, которых ждёт открытый проект
@@ -75,7 +76,6 @@ function markDirty() {
 
 const toScene = ( p ) => new Vector3( p[ 0 ] - state.sceneOrigin[ 0 ], p[ 1 ] - state.sceneOrigin[ 1 ], p[ 2 ] - state.sceneOrigin[ 2 ] );
 const toWorld = ( a ) => [ a[ 0 ] + state.sceneOrigin[ 0 ], a[ 1 ] + state.sceneOrigin[ 1 ], a[ 2 ] + state.sceneOrigin[ 2 ] ];
-const toleranceM = () => Math.max( 0, state.settings.tolerance ) / 1000;
 const shortName = ( path ) => String( path || '' ).split( ' / ' ).slice( - 2 ).join( ' / ' ) || '—';
 
 function download( content, name, type ) {
@@ -91,14 +91,14 @@ function download( content, name, type ) {
 
 }
 
-const fileBase = () => ( state.title.trim() || 'Проверка лесов' ).replace( /[\\/:*?"<>|]+/g, '_' );
+const fileBase = () => ( state.title.trim() || 'Kollisionsprüfung Gerüst' ).replace( /[\\/:*?"<>|]+/g, '_' );
 
 // ---------- загрузка моделей ----------
 
 async function parseFile( file, role, onProgress ) {
 
 	const ext = file.name.split( '.' ).pop().toLowerCase();
-	const opts = { onProgress, label: role === 'scaffold' ? 'Элемент лесов' : 'Объект' };
+	const opts = { onProgress, label: role === 'scaffold' ? 'Gerüstelement' : 'Objekt' };
 	if ( ext === 'fbx' ) {
 
 		if ( await isBinaryFbx( file ) ) return parseFbxBinary( file, opts );
@@ -108,21 +108,21 @@ async function parseFile( file, role, onProgress ) {
 
 	if ( ext === 'stl' ) return parseStl( file, opts );
 	if ( [ 'obj', 'glb', 'gltf' ].includes( ext ) ) return parseWithThree( file, ext, opts );
-	throw new Error( `Формат .${ext} не поддерживается. Нужны FBX, STL, OBJ или glTF.` );
+	throw new Error( `Das Format .${ext} wird nicht unterstützt. Benötigt werden FBX, STL, OBJ oder glTF.` );
 
 }
 
 // saved — описание модели из проекта (размещение, видимость, размер файла).
 async function addFile( file, role, saved ) {
 
-	progress( true, `Открываю ${file.name}…`, 0 );
+	progress( true, `${file.name} wird geöffnet …`, 0 );
 	try {
 
 		const parsed = await parseFile( file, role, ( f, t ) => progress( true, `${file.name}: ${t}`, f ) );
-		if ( parsed.objects.count === 0 ) throw new Error( 'В файле не найдено ни одной сетки (3D-геометрии).' );
+		if ( parsed.objects.count === 0 ) throw new Error( 'In der Datei wurde keine Netzgeometrie (3D) gefunden.' );
 		const model = createSceneModel( parsed, { name: file.name, role, fileSize: file.size } );
 		model.notes = [];
-		if ( parsed.info.otherGeometry ) model.notes.push( `В файле есть ${fmtInt( parsed.info.otherGeometry )} объектов не в виде сеток (линии, кривые) — они не показаны и не проверяются.` );
+		if ( parsed.info.otherGeometry ) model.notes.push( `Die Datei enthält ${fmtInt( parsed.info.otherGeometry )} Objekte, die keine Netze sind (Linien, Kurven) – sie werden weder angezeigt noch geprüft.` );
 		if ( saved ) {
 
 			if ( saved.placement ) {
@@ -135,7 +135,7 @@ async function addFile( file, role, saved ) {
 			}
 
 			model.visible = saved.visible !== false;
-			if ( saved.fileSize && saved.fileSize !== file.size ) model.notes.push( 'Файл отличается от сохранённого в проекте (другой размер) — вероятно, это новая версия модели.' );
+			if ( saved.fileSize && saved.fileSize !== file.size ) model.notes.push( 'Die Datei weicht von der im Projekt gespeicherten ab (andere Größe) – vermutlich eine neue Modellversion.' );
 
 		}
 
@@ -150,9 +150,9 @@ async function addFile( file, role, saved ) {
 
 		console.error( err );
 		const msg = err instanceof RangeError || /memory|allocation/i.test( err.message )
-			? 'Не хватает памяти: модель слишком большая для браузера. Выгрузите из Navisworks зону поменьше.'
+			? 'Nicht genug Speicher: Das Modell ist zu groß für den Browser. Bitte in Navisworks einen kleineren Bereich exportieren.'
 			: err.message;
-		alert( `Не удалось открыть ${file.name}:\n${msg}` );
+		alert( `${file.name} konnte nicht geöffnet werden:\n${msg}` );
 		return null;
 
 	} finally {
@@ -215,7 +215,7 @@ function modelWarnings( model ) {
 		let maxAbs = 0;
 		for ( let k = 0; k < 3; k ++ ) maxAbs = Math.max( maxAbs, Math.abs( b.min[ k ] + o[ k ] ), Math.abs( b.max[ k ] + o[ k ] ) );
 		const stepMm = maxAbs * Math.pow( 2, - 23 ) * metersPerUnit( model ) * 1000;
-		if ( stepMm > 0.5 ) out.push( `Координаты в файле большие: точность хранения около ${stepMm.toFixed( 1 )} мм. Перенесите леса в AutoCAD ближе к началу координат и задайте здесь точку вставки.` );
+		if ( stepMm > 0.5 ) out.push( `Die Koordinaten in der Datei sind groß: Speichergenauigkeit etwa ${stepMm.toLocaleString( 'de-DE', { maximumFractionDigits: 1 } )} mm. Gerüst in AutoCAD näher an den Ursprung verschieben und hier den Einfügepunkt angeben.` );
 
 	}
 
@@ -271,29 +271,29 @@ function renderModels() {
 		el.className = 'model';
 		const unitOptions = UNITS.map( ( u ) => `<option value="${u.id}" ${u.id === m.placement.unit ? 'selected' : ''}>${u.label}</option>` ).join( '' );
 		const g = m.group;
-		const outlierNote = g && g.outliers ? `<div class="info warn">${fmtInt( g.outliers )} объектов лежат в стороне от основной группы (до ${Math.round( g.distance )} м).
-			<label><input type="checkbox" data-k="ignoreOutliers" ${state.settings.ignoreOutliers ? 'checked' : ''}> не учитывать их в границах обрезки</label></div>` : '';
+		const outlierNote = g && g.outliers ? `<div class="info warn">${fmtInt( g.outliers )} Objekte liegen abseits der Hauptgruppe (bis ${fmtInt( Math.round( g.distance ) )} m).
+			<label><input type="checkbox" data-k="ignoreOutliers" ${state.settings.ignoreOutliers ? 'checked' : ''}> beim Zuschnitt nicht berücksichtigen</label></div>` : '';
 		el.innerHTML = `
 			<div class="title">
-				<input type="checkbox" data-k="visible" ${m.visible ? 'checked' : ''} title="Показывать и проверять">
-				<span class="role ${m.role}">${m.role === 'site' ? 'площадка' : 'леса'}</span>
+				<input type="checkbox" data-k="visible" ${m.visible ? 'checked' : ''} title="Anzeigen und prüfen">
+				<span class="role ${m.role}">${m.role === 'site' ? 'Bestand' : 'Gerüst'}</span>
 				<span class="name" title="${esc( m.name )}">${esc( m.name )}</span>
-				<button class="icon" data-k="remove" title="Убрать модель">✕</button>
+				<button class="icon" data-k="remove" title="Modell entfernen">✕</button>
 			</div>
-			<div class="meta">${esc( m.info.format )} · ${fmtSize( m.fileSize || 0 )} · объектов ${fmtInt( m.info.objects )} · треугольников ${fmtInt( m.info.triangles )}${size ? ` · ${size.x.toFixed( 1 )} × ${size.y.toFixed( 1 )} × ${size.z.toFixed( 1 )} м` : ''}</div>
+			<div class="meta">${esc( m.info.format )} · ${fmtSize( m.fileSize || 0 )} · ${fmtInt( m.info.objects )} Objekte · ${fmtInt( m.info.triangles )} Dreiecke${size ? ` · ${fmtM1( size.x )} × ${fmtM1( size.y )} × ${fmtM1( size.z )} m` : ''}</div>
 			${modelWarnings( m ).map( ( w ) => `<div class="info warn">${esc( w )}</div>` ).join( '' )}
 			${outlierNote}
 			<details ${m.role === 'scaffold' && ! m.unitsFromFile ? 'open' : ''}>
-				<summary>Единицы и размещение</summary>
+				<summary>Einheiten und Platzierung</summary>
 				<div class="grid">
-					<span>Единицы файла</span><span><select data-k="unit">${unitOptions}</select>${m.unitsFromFile ? ' <span class="hint">из файла</span>' : ''}</span>
-					<span>Вставка X, м</span><input type="number" step="0.001" data-k="x" value="${m.placement.x}">
-					<span>Вставка Y, м</span><input type="number" step="0.001" data-k="y" value="${m.placement.y}">
-					<span>Вставка Z, м</span><input type="number" step="0.001" data-k="z" value="${m.placement.z}">
-					<span>Поворот, °</span><input type="number" step="0.1" data-k="rotDeg" value="${m.placement.rotDeg}">
-					<span>Ось вверх</span><label><input type="checkbox" data-k="yUp" ${m.placement.yUp ? 'checked' : ''}> модель лежит на боку (Y-вверх)</label>
+					<span>Einheiten der Datei</span><span><select data-k="unit">${unitOptions}</select>${m.unitsFromFile ? ' <span class="hint">aus der Datei</span>' : ''}</span>
+					<span>Einfügepunkt X, m</span><input type="number" step="0.001" data-k="x" value="${m.placement.x}">
+					<span>Einfügepunkt Y, m</span><input type="number" step="0.001" data-k="y" value="${m.placement.y}">
+					<span>Einfügepunkt Z, m</span><input type="number" step="0.001" data-k="z" value="${m.placement.z}">
+					<span>Drehung, °</span><input type="number" step="0.1" data-k="rotDeg" value="${m.placement.rotDeg}">
+					<span>Hochachse</span><label><input type="checkbox" data-k="yUp" ${m.placement.yUp ? 'checked' : ''}> Modell liegt auf der Seite (Y oben)</label>
 				</div>
-				<p class="hint">Если модель в тех же координатах, что и площадка, оставьте вставку 0. Поворот — вокруг оси Z относительно точки вставки.</p>
+				<p class="hint">Liegt das Modell in denselben Koordinaten wie der Bestand, Einfügepunkt 0 lassen. Drehung um die Z-Achse am Einfügepunkt.</p>
 			</details>`;
 		el.addEventListener( 'change', ( e ) => {
 
@@ -319,10 +319,10 @@ function renderModels() {
 	const sites = state.models.filter( ( m ) => m.role === 'site' ).length;
 	const scafs = state.models.filter( ( m ) => m.role === 'scaffold' ).length;
 	$( 'btnRun' ).disabled = ! ( sites && scafs );
-	$( 'modelsSummary' ).textContent = state.models.length ? `площадка: ${sites}, леса: ${scafs}` : '';
-	if ( ! state.models.length ) status( state.records.length ? 'Проект открыт. Добавьте файлы моделей, чтобы увидеть столкновения в 3D.' : 'Добавьте модель площадки и модель лесов.' );
-	else if ( ! ( sites && scafs ) ) status( `Добавьте ${sites ? 'леса' : 'площадку'}. Щелчок по объекту — его имя и координаты.` );
-	else if ( ! state.checked ) status( 'Модели загружены. Нажмите «Найти столкновения».' );
+	$( 'modelsSummary' ).textContent = state.models.length ? `Bestand: ${sites}, Gerüst: ${scafs}` : '';
+	if ( ! state.models.length ) status( state.records.length ? 'Projekt geöffnet. Modelldateien hinzufügen, um die Kollisionen in 3D zu sehen.' : 'Bestandsmodell und Gerüstmodell hinzufügen.' );
+	else if ( ! ( sites && scafs ) ) status( `${sites ? 'Gerüstmodell' : 'Bestandsmodell'} hinzufügen. Klick auf ein Objekt zeigt Name und Koordinaten.` );
+	else if ( ! state.checked ) status( 'Modelle geladen. „Kollisionen suchen“ klicken.' );
 
 }
 
@@ -347,7 +347,7 @@ function markStale() {
 
 		state.stale = true;
 		$( 'runInfo' ).className = 'info warn';
-		$( 'runInfo' ).textContent = 'Модели или их размещение изменились — запустите проверку заново.';
+		$( 'runInfo' ).textContent = 'Modelle oder Platzierung wurden geändert – bitte erneut prüfen.';
 
 	}
 
@@ -361,7 +361,7 @@ async function runCheck() {
 	const scaf = state.models.filter( ( m ) => m.role === 'scaffold' );
 	if ( ! site.length || ! scaf.length ) return;
 	const t0 = performance.now();
-	progress( true, 'Поиск столкновений…', 0 );
+	progress( true, 'Kollisionen werden gesucht …', 0 );
 	try {
 
 		const found = await findClashes( site, scaf, { onProgress: ( f, t ) => progress( true, t, f ) } );
@@ -370,7 +370,7 @@ async function runCheck() {
 		for ( const r of state.records ) r.isNew = false;
 		state.clashes = found;
 		const summary = mergeCheck( state.records, found, { sceneOrigin: state.sceneOrigin, now } );
-		const made = createRecords( state.records, found, { tolerance: toleranceM(), sceneOrigin: state.sceneOrigin, now, nextNumber: state.nextNumber, markNew: hadRecords } );
+		const made = createRecords( state.records, found, { includeTouches: state.settings.showTouches, sceneOrigin: state.sceneOrigin, now, nextNumber: state.nextNumber, markNew: hadRecords } );
 		state.nextNumber = made.nextNumber;
 		state.lastCheck = now;
 		state.checked = true;
@@ -381,13 +381,13 @@ async function runCheck() {
 		renderClashes();
 		if ( state.selected ) selectRecord( state.selected, { keepCamera: true } );
 		if ( state.visible.length ) $( 'secModels' ).open = false;
-		status( 'Проверка завершена. Выбирайте столкновения в списке; клавиши ↓ ↑ — следующее и предыдущее.' );
+		status( 'Prüfung abgeschlossen. Kollisionen in der Liste auswählen; Tasten ↓ ↑ – nächste und vorherige.' );
 
 	} catch ( err ) {
 
 		console.error( err );
 		$( 'runInfo' ).className = 'info error';
-		$( 'runInfo' ).textContent = `Ошибка проверки: ${err.message}`;
+		$( 'runInfo' ).textContent = `Fehler bei der Prüfung: ${err.message}`;
 
 	}
 
@@ -399,12 +399,11 @@ function renderRunInfo() {
 
 	if ( state.stale || ! state.checked ) return;
 	const s = state.checkSummary;
-	const tol = toleranceM();
-	const real = state.clashes.filter( ( c ) => c.depth > 0 && c.depth >= tol ).length;
-	const touches = state.clashes.length - real;
-	let text = `Проверено за ${s.seconds} с: столкновений ${fmtInt( real )}`;
-	if ( touches ) text += `, касаний мельче допуска ${fmtInt( touches )} (скрыты)`;
-	if ( s.hadRecords ) text += `. По сравнению с прошлой проверкой: новых ${fmtInt( s.created )}, устранено ${fmtInt( s.gone )}` + ( s.reopened ? `, появилось снова ${fmtInt( s.reopened )}` : '' );
+	const touches = state.clashes.filter( ( c ) => isTouch( c.depth ) ).length;
+	const real = state.clashes.length - touches;
+	let text = `Geprüft in ${s.seconds.replace( '.', ',' )} s: ${fmtInt( real )} ${real === 1 ? 'Kollision' : 'Kollisionen'}`;
+	if ( touches ) text += `, ${fmtInt( touches )} ${touches === 1 ? 'Berührung' : 'Berührungen'} ohne Durchdringung (${state.settings.showTouches ? 'angezeigt' : 'ausgeblendet'})`;
+	if ( s.hadRecords ) text += `. Gegenüber der letzten Prüfung: neu ${fmtInt( s.created )}, entfallen ${fmtInt( s.gone )}` + ( s.reopened ? `, wieder aufgetreten ${fmtInt( s.reopened )}` : '' );
 	$( 'runInfo' ).className = 'info';
 	$( 'runInfo' ).textContent = text + '.';
 
@@ -412,12 +411,12 @@ function renderRunInfo() {
 
 // ---------- список ----------
 
-function passesBase( rec, tol, text ) {
+function passesBase( rec, text ) {
 
-	if ( rec.live && ( rec.live.depth <= 0 || rec.live.depth < tol ) ) return false;
+	if ( ! state.settings.showTouches && isTouch( rec.live ? rec.live.depth : rec.depth ) ) return false;
 	if ( text ) {
 
-		const hay = `№${rec.id} ${rec.siteName} ${rec.scaffoldName} ${rec.comment}`.toLowerCase();
+		const hay = `nr. ${rec.id} #${rec.id} ${rec.siteName} ${rec.scaffoldName} ${rec.comment}`.toLowerCase();
 		if ( ! hay.includes( text ) ) return false;
 
 	}
@@ -435,9 +434,8 @@ const groupKeyOf = ( rec, by ) => {
 
 function renderClashes() {
 
-	const tol = toleranceM();
 	const text = state.filters.text.trim().toLowerCase();
-	const base = state.records.filter( ( r ) => passesBase( r, tol, text ) );
+	const base = state.records.filter( ( r ) => passesBase( r, text ) );
 	const counts = {};
 	for ( const r of base ) counts[ r.status ] = ( counts[ r.status ] || 0 ) + 1;
 	const items = base.filter( ( r ) => state.filters.statuses.has( r.status ) );
@@ -446,15 +444,15 @@ function renderClashes() {
 
 	// фильтр по статусам
 	$( 'chips' ).innerHTML = STATUSES.filter( ( s ) => ! s.auto || counts[ s.id ] ).map( ( s ) =>
-		`<button class="chip st-${s.id} ${state.filters.statuses.has( s.id ) ? '' : 'off'}" data-status="${s.id}" title="Показать или скрыть">${esc( s.label )} <b>${fmtInt( counts[ s.id ] || 0 )}</b></button>` ).join( '' );
+		`<button class="chip st-${s.id} ${state.filters.statuses.has( s.id ) ? '' : 'off'}" data-status="${s.id}" title="Ein- oder ausblenden">${esc( s.label )} <b>${fmtInt( counts[ s.id ] || 0 )}</b></button>` ).join( '' );
 	$( 'chips' ).classList.toggle( 'hidden', ! state.records.length );
 
 	// прогресс: сколько разобрано
 	const doneCount = ( counts.fixed || 0 ) + ( counts.ok || 0 ) + ( counts.gone || 0 );
 	$( 'progressLine' ).classList.toggle( 'hidden', ! base.length );
 	$( 'progressFill' ).style.width = base.length ? `${100 * doneCount / base.length}%` : '0';
-	$( 'clashCount' ).textContent = state.records.length ? ( items.length === base.length ? fmtInt( items.length ) : `${fmtInt( items.length )} из ${fmtInt( base.length )}` ) : '';
-	$( 'clashCount' ).title = base.length ? `Разобрано ${fmtInt( doneCount )} из ${fmtInt( base.length )}` : '';
+	$( 'clashCount' ).textContent = state.records.length ? ( items.length === base.length ? fmtInt( items.length ) : `${fmtInt( items.length )} von ${fmtInt( base.length )}` ) : '';
+	$( 'clashCount' ).title = base.length ? `Erledigt: ${fmtInt( doneCount )} von ${fmtInt( base.length )}` : '';
 
 	// группы
 	const by = state.settings.groupBy;
@@ -479,7 +477,7 @@ function renderClashes() {
 	const list = $( 'clashList' );
 	if ( ! state.records.length ) {
 
-		list.innerHTML = `<div class="empty">${state.checked ? 'Столкновений не найдено.' : 'Проверка ещё не запускалась.'}</div>`;
+		list.innerHTML = `<div class="empty">${state.checked ? 'Keine Kollisionen gefunden.' : 'Noch keine Prüfung durchgeführt.'}</div>`;
 		renderRunInfo();
 		return;
 
@@ -487,7 +485,7 @@ function renderClashes() {
 
 	if ( ! ordered.length ) {
 
-		list.innerHTML = '<div class="empty">Нет столкновений под текущий фильтр.</div>';
+		list.innerHTML = '<div class="empty">Keine Kollisionen für den aktuellen Filter.</div>';
 		renderRunInfo();
 		return;
 
@@ -496,13 +494,13 @@ function renderClashes() {
 	const itemHtml = ( r ) => {
 
 		const done = r.status === 'fixed' || r.status === 'ok' || r.status === 'gone';
-		const tags = ( r.isNew ? '<span class="tag st-new">новое</span>' : '' )
-			+ ( r.reopened ? '<span class="tag st-active">снова</span>' : '' )
-			+ ( r.status === 'fixed' && r.live && state.checked && r.updated < state.lastCheck ? '<span class="tag st-new" title="Отмечено исправленным, но последняя проверка его нашла">не устранено</span>' : '' )
-			+ ( r.comment ? '<span title="Есть комментарий">✎</span>' : '' )
-			+ ( r.view ? '<span title="Вид сохранён">◉</span>' : '' );
+		const tags = ( r.isNew ? '<span class="tag st-new">neu</span>' : '' )
+			+ ( r.reopened ? '<span class="tag st-active">erneut</span>' : '' )
+			+ ( r.status === 'fixed' && r.live && state.checked && r.updated < state.lastCheck ? '<span class="tag st-new" title="Als behoben markiert, aber bei der letzten Prüfung noch gefunden">nicht behoben</span>' : '' )
+			+ ( r.comment ? '<span title="Kommentar vorhanden">✎</span>' : '' )
+			+ ( r.view ? '<span title="Ansicht gespeichert">◉</span>' : '' );
 		return `<div class="item st-${r.status} ${done ? 'done' : ''} ${state.selected === r ? 'selected' : ''}" data-id="${r.id}">
-			<div class="l1"><span class="num">№${r.id}</span><span class="what" title="${esc( r.siteName )}">${esc( shortName( r.siteName ) )}</span><span class="depth">${r.depth ? `${Math.round( r.depth * 1000 )} мм` : ''}</span></div>
+			<div class="l1"><span class="num">Nr. ${r.id}</span><span class="what" title="${esc( r.siteName )}">${esc( shortName( r.siteName ) )}</span><span class="depth">${r.depth ? `${fmtInt( Math.round( r.depth * 1000 ) )} mm` : ''}</span></div>
 			<div class="l2"><span class="sn" title="${esc( r.scaffoldName )}">${esc( shortName( r.scaffoldName ) )}</span>${tags}</div>
 		</div>`;
 
@@ -516,7 +514,7 @@ function renderClashes() {
 			if ( rendered >= MAX_RENDER ) break;
 			const closed = state.collapsed.has( g.key );
 			const open = g.items.filter( ( r ) => r.status === 'new' || r.status === 'active' ).length;
-			html += `<div class="group" data-group="${esc( g.key )}"><span>${closed ? '▸' : '▾'}</span><span class="gname" title="${esc( g.name )}">${esc( shortName( g.name ) )}</span><span class="gcount">${open ? `осталось ${open} из ` : ''}${g.items.length}</span></div>`;
+			html += `<div class="group" data-group="${esc( g.key )}"><span>${closed ? '▸' : '▾'}</span><span class="gname" title="${esc( g.name )}">${esc( shortName( g.name ) )}</span><span class="gcount">${open ? `offen ${open} von ` : ''}${g.items.length}</span></div>`;
 			if ( ! closed ) for ( const r of g.items ) {
 
 				html += itemHtml( r );
@@ -533,7 +531,7 @@ function renderClashes() {
 
 	}
 
-	if ( ordered.length > MAX_RENDER ) html += `<div class="empty">Показаны первые ${fmtInt( MAX_RENDER )}. Сузьте фильтр или включите группировку.</div>`;
+	if ( ordered.length > MAX_RENDER ) html += `<div class="empty">Angezeigt werden die ersten ${fmtInt( MAX_RENDER )}. Filter eingrenzen oder Gruppierung einschalten.</div>`;
 	list.innerHTML = html;
 	renderRunInfo();
 
@@ -580,35 +578,35 @@ function renderDetails() {
 
 	const idx = state.visible.indexOf( r );
 	const notes = [];
-	if ( r.status === 'gone' ) notes.push( '<span class="tag st-gone">при последней проверке не найдено</span>' );
-	else if ( ! r.live ) notes.push( `<span class="warn">${state.models.length ? 'Пара не найдена в загруженных моделях — показана только точка. Запустите проверку.' : 'Модели не загружены — показана только точка.'}</span>` );
-	if ( r.reopened ) notes.push( '<span class="tag st-active">появилось снова после устранения</span>' );
-	if ( r.status === 'fixed' && r.live && state.checked && r.updated < state.lastCheck ) notes.push( '<span class="tag st-new">отмечено исправленным, но последняя проверка его нашла</span>' );
+	if ( r.status === 'gone' ) notes.push( '<span class="tag st-gone">bei der letzten Prüfung nicht mehr gefunden</span>' );
+	else if ( ! r.live ) notes.push( `<span class="warn">${state.models.length ? 'Paar in den geladenen Modellen nicht gefunden – nur der Punkt wird gezeigt. Bitte prüfen.' : 'Keine Modelle geladen – nur der Punkt wird gezeigt.'}</span>` );
+	if ( r.reopened ) notes.push( '<span class="tag st-active">nach dem Entfallen erneut aufgetreten</span>' );
+	if ( r.status === 'fixed' && r.live && state.checked && r.updated < state.lastCheck ) notes.push( '<span class="tag st-new">als behoben markiert, aber bei der letzten Prüfung noch gefunden</span>' );
 	el.className = `details st-${r.status}`;
 	el.innerHTML = `
 		<div class="dhead">
-			<span class="num">№${r.id}</span>
-			<span class="pos">${idx >= 0 ? `${idx + 1} из ${state.visible.length}` : 'скрыто фильтром'}</span>
-			<button data-a="prev" title="Предыдущее (↑)">‹</button>
-			<button data-a="next" title="Следующее (↓)">›</button>
-			<button data-a="close" title="Снять выбор (Esc)">✕</button>
+			<span class="num">Nr. ${r.id}</span>
+			<span class="pos">${idx >= 0 ? `${idx + 1} von ${state.visible.length}` : 'vom Filter ausgeblendet'}</span>
+			<button data-a="prev" title="Vorherige (↑)">‹</button>
+			<button data-a="next" title="Nächste (↓)">›</button>
+			<button data-a="close" title="Auswahl aufheben (Esc)">✕</button>
 		</div>
 		<div class="statusbtns">
 			${STATUSES.filter( ( s ) => ! s.auto ).map( ( s ) => `<button class="st-${s.id} ${r.status === s.id ? 'on' : ''}" data-status="${s.id}">${esc( s.label )}<kbd>${s.key}</kbd></button>` ).join( '' )}
 		</div>
 		<div class="notes">${notes.join( '' )}</div>
 		<div class="kv">
-			<div><span class="swatch" style="background:${PAIR_COLORS.site}"></span>Объект</div><div class="long">${esc( r.siteName )}</div>
-			<div><span class="swatch" style="background:${PAIR_COLORS.scaffold}"></span>Леса</div><div class="long">${esc( r.scaffoldName )}</div>
-			<div>Глубина</div><div>${r.depth ? `≈ ${Math.round( r.depth * 1000 )} мм` : '—'}</div>
-			<div>Точка, м</div><div>X ${fmtM( r.point[ 0 ] )} · Y ${fmtM( r.point[ 1 ] )} · Z ${fmtM( r.point[ 2 ] )}</div>
+			<div><span class="swatch" style="background:${PAIR_COLORS.site}"></span>Bestand</div><div class="long">${esc( r.siteName )}</div>
+			<div><span class="swatch" style="background:${PAIR_COLORS.scaffold}"></span>Gerüst</div><div class="long">${esc( r.scaffoldName )}</div>
+			<div>Tiefe</div><div>${r.depth ? `≈ ${fmtInt( Math.round( r.depth * 1000 ) )} mm` : 'Berührung'}</div>
+			<div>Punkt, m</div><div>X ${fmtM( r.point[ 0 ] )} · Y ${fmtM( r.point[ 1 ] )} · Z ${fmtM( r.point[ 2 ] )}</div>
 		</div>
-		<textarea id="inComment" rows="2" placeholder="Комментарий: что сделать, кто отвечает…">${esc( r.comment )}</textarea>
+		<textarea id="inComment" rows="2" placeholder="Kommentar: was ist zu tun, wer ist zuständig …">${esc( r.comment )}</textarea>
 		<div class="row" style="margin-top:8px">
-			<button data-a="saveView" title="Запомнить текущий вид для этого столкновения (V)">${r.view ? 'Обновить вид' : 'Запомнить вид'}</button>
-			${r.view ? '<button data-a="resetView" title="Вернуть автоматический вид">Сбросить вид</button>' : ''}
+			<button data-a="saveView" title="Aktuelle Ansicht für diese Kollision speichern (V)">${r.view ? 'Ansicht aktualisieren' : 'Ansicht speichern'}</button>
+			${r.view ? '<button data-a="resetView" title="Automatische Ansicht wiederherstellen">Ansicht zurücksetzen</button>' : ''}
 		</div>
-		${r.by || r.updated !== r.created ? `<div class="stamp">Изменено: ${esc( r.by )} ${esc( fmtDate( r.updated ) )}</div>` : ''}`;
+		${r.by || r.updated !== r.created ? `<div class="stamp">Geändert: ${esc( r.by )} ${esc( fmtDate( r.updated ) )}</div>` : ''}`;
 
 }
 
@@ -651,7 +649,7 @@ function saveView() {
 	touch( r );
 	renderClashes();
 	renderDetails();
-	status( `Вид для столкновения №${r.id} сохранён.` );
+	status( `Ansicht für Kollision Nr. ${r.id} gespeichert.` );
 
 }
 
@@ -667,7 +665,7 @@ function showPick( hit ) {
 
 	if ( ! hit ) return;
 	const [ x, y, z ] = toWorld( hit.point.toArray() );
-	status( `${hit.model.objects.names[ hit.objectId ]}  ·  ${hit.model.name}  ·  X ${fmtM( x )}  Y ${fmtM( y )}  Z ${fmtM( z )} м` );
+	status( `${hit.model.objects.names[ hit.objectId ]}  ·  ${hit.model.name}  ·  X ${fmtM( x )}  Y ${fmtM( y )}  Z ${fmtM( z )} m` );
 
 }
 
@@ -682,7 +680,7 @@ async function saveProject() {
 
 		try {
 
-			if ( ! state.fileHandle ) state.fileHandle = await window.showSaveFilePicker( { suggestedName: name, types: [ { description: 'Проект проверки лесов', accept: { 'application/json': [ '.json' ] } } ] } );
+			if ( ! state.fileHandle ) state.fileHandle = await window.showSaveFilePicker( { suggestedName: name, types: [ { description: 'Projekt Kollisionsprüfung Gerüst', accept: { 'application/json': [ '.json' ] } } ] } );
 			const w = await state.fileHandle.createWritable();
 			await w.write( text );
 			await w.close();
@@ -700,7 +698,7 @@ async function saveProject() {
 
 	if ( ! saved ) download( text, name, 'application/json' );
 	state.dirty = false;
-	status( `Проект сохранён${state.fileHandle ? ` в файл ${state.fileHandle.name}` : ` (файл ${name} в папке загрузок)`}. Положите его рядом с моделями — коллеге понадобятся и проект, и модели.` );
+	status( `Projekt gespeichert${state.fileHandle ? ` in ${state.fileHandle.name}` : ` (Datei ${name} im Download-Ordner)`}. Neben die Modelle legen – Kollegen brauchen Projekt und Modelle.` );
 
 }
 
@@ -721,7 +719,7 @@ async function openProjectFiles( files ) {
 	if ( ! jsonFile ) {
 
 		if ( state.pending ) return resolvePending( modelFiles );
-		alert( `Выберите файл проекта (${PROJECT_EXTENSION}). Вместе с ним можно сразу выбрать и файлы моделей.` );
+		alert( `Bitte die Projektdatei (${PROJECT_EXTENSION}) auswählen. Die Modelldateien können gleich mit ausgewählt werden.` );
 		return;
 
 	}
@@ -733,12 +731,12 @@ async function openProjectFiles( files ) {
 
 	} catch ( err ) {
 
-		alert( `Не удалось открыть проект ${jsonFile.name}:\n${err.message}` );
+		alert( `Projekt ${jsonFile.name} konnte nicht geöffnet werden:\n${err.message}` );
 		return;
 
 	}
 
-	if ( ( state.models.length || state.records.length ) && state.dirty && ! confirm( 'Открыть проект? Несохранённые изменения текущей работы будут потеряны.' ) ) return;
+	if ( ( state.models.length || state.records.length ) && state.dirty && ! confirm( 'Projekt öffnen? Nicht gespeicherte Änderungen gehen verloren.' ) ) return;
 	resetAll();
 	state.title = project.title;
 	for ( const k of Object.keys( state.settings ) ) if ( typeof project.settings[ k ] === typeof state.settings[ k ] ) state.settings[ k ] = project.settings[ k ];
@@ -752,7 +750,7 @@ async function openProjectFiles( files ) {
 	renderClashes();
 	await resolvePending( modelFiles );
 	state.dirty = false;
-	if ( project.saved ) status( `Проект открыт: сохранён ${fmtDate( project.saved )}${project.savedBy ? `, ${project.savedBy}` : ''}.` + ( state.pending ? ' Укажите файлы моделей.' : '' ) );
+	if ( project.saved ) status( `Projekt geöffnet: gespeichert am ${fmtDate( project.saved )}${project.savedBy ? `, ${project.savedBy}` : ''}.` + ( state.pending ? ' Bitte die Modelldateien angeben.' : '' ) );
 
 }
 
@@ -774,7 +772,7 @@ async function resolvePending( files ) {
 	if ( left.length === 1 && state.pending.length === 1 ) {
 
 		const pm = state.pending[ 0 ];
-		if ( confirm( `Использовать файл «${left[ 0 ].name}» вместо «${pm.name}» (${pm.role === 'site' ? 'площадка' : 'леса'})?` ) ) {
+		if ( confirm( `Datei „${left[ 0 ].name}“ anstelle von „${pm.name}“ (${pm.role === 'site' ? 'Bestand' : 'Gerüst'}) verwenden?` ) ) {
 
 			if ( await addFile( left[ 0 ], pm.role, { ...pm, fileSize: 0 } ) ) state.pending = [];
 			left.length = 0;
@@ -783,7 +781,7 @@ async function resolvePending( files ) {
 
 	}
 
-	if ( left.length ) alert( `Эти файлы не совпали по имени ни с одной моделью проекта:\n${left.map( ( f ) => f.name ).join( '\n' )}` );
+	if ( left.length ) alert( `Diese Dateien passen namentlich zu keinem Modell des Projekts:\n${left.map( ( f ) => f.name ).join( '\n' )}` );
 	if ( ! state.pending.length ) state.pending = null;
 	renderModels();
 	viewer.frameAll();
@@ -801,9 +799,9 @@ function renderPending() {
 
 	}
 
-	el.innerHTML = `<div class="notice">Проект ждёт файлы моделей:
-		<ul>${state.pending.map( ( m ) => `<li><b>${esc( m.name )}</b> — ${m.role === 'site' ? 'площадка' : 'леса'}${m.fileSize ? `, ${fmtSize( m.fileSize )}` : ''}</li>` ).join( '' )}</ul>
-		<div class="row"><label class="btn primary">Указать файлы…<input id="inPending" type="file" multiple accept=".fbx,.stl,.obj,.glb,.gltf"></label><button id="btnPendingSkip">Продолжить без них</button></div></div>`;
+	el.innerHTML = `<div class="notice">Das Projekt erwartet folgende Modelldateien:
+		<ul>${state.pending.map( ( m ) => `<li><b>${esc( m.name )}</b> – ${m.role === 'site' ? 'Bestand' : 'Gerüst'}${m.fileSize ? `, ${fmtSize( m.fileSize )}` : ''}</li>` ).join( '' )}</ul>
+		<div class="row"><label class="btn primary">Dateien angeben …<input id="inPending" type="file" multiple accept=".fbx,.stl,.obj,.glb,.gltf"></label><button id="btnPendingSkip">Ohne sie fortfahren</button></div></div>`;
 	$( 'inPending' ).addEventListener( 'change', async ( e ) => {
 
 		await resolvePending( [ ...e.target.files ] );
@@ -825,7 +823,7 @@ async function makeHtmlReport() {
 	const list = state.visible;
 	if ( ! list.length ) {
 
-		alert( 'В списке нет столкновений. Проверьте фильтр.' );
+		alert( 'Die Liste enthält keine Kollisionen. Bitte den Filter prüfen.' );
 		return;
 
 	}
@@ -833,7 +831,7 @@ async function makeHtmlReport() {
 	const before = { selected: state.selected, view: viewer.getView() };
 	const canShoot = state.models.length > 0;
 	const rows = [];
-	progress( true, 'Отчёт: снимки…', 0 );
+	progress( true, 'Bericht: Bilder …', 0 );
 	for ( let i = 0; i < list.length; i ++ ) {
 
 		let image = null;
@@ -841,7 +839,7 @@ async function makeHtmlReport() {
 
 			selectRecord( list[ i ] );
 			image = viewer.capture( 800 );
-			progress( true, `Отчёт: снимок ${i + 1} из ${Math.min( list.length, REPORT_IMAGES )}`, ( i + 1 ) / Math.min( list.length, REPORT_IMAGES ) );
+			progress( true, `Bericht: Bild ${i + 1} von ${Math.min( list.length, REPORT_IMAGES )}`, ( i + 1 ) / Math.min( list.length, REPORT_IMAGES ) );
 			await tick();
 
 		}
@@ -853,10 +851,10 @@ async function makeHtmlReport() {
 	if ( before.selected ) selectRecord( before.selected, { keepCamera: true } ); else deselect();
 	viewer.setView( before.view );
 	progress( false );
-	const tol = toleranceM();
-	const total = state.records.filter( ( r ) => passesBase( r, tol, '' ) ).length;
-	download( buildHtmlReport( { title: state.title, user: state.user, models: state.models, tolerance: state.settings.tolerance, rows, total, imagesLimit: canShoot ? REPORT_IMAGES : 0 } ), `${fileBase()} — отчёт.html`, 'text/html' );
-	status( 'Отчёт сохранён в папку загрузок. Откройте его в браузере; для PDF — «Печать» → «Сохранить как PDF».' );
+	const total = state.records.filter( ( r ) => passesBase( r, '' ) ).length;
+	const logo = document.getElementById( 'logo' )?.src || '';
+	download( buildHtmlReport( { title: state.title, user: state.user, models: state.models, rows, total, imagesLimit: canShoot ? REPORT_IMAGES : 0, logo } ), `${fileBase()} – Bericht.html`, 'text/html' );
+	status( 'Bericht im Download-Ordner gespeichert. Im Browser öffnen; für PDF „Drucken“ → „Als PDF speichern“.' );
 
 }
 
@@ -864,13 +862,13 @@ function makeCsv() {
 
 	if ( ! state.visible.length ) {
 
-		alert( 'В списке нет столкновений. Проверьте фильтр.' );
+		alert( 'Die Liste enthält keine Kollisionen. Bitte den Filter prüfen.' );
 		return;
 
 	}
 
-	download( buildCsv( state.visible ), `${fileBase()} — столкновения.csv`, 'text/csv' );
-	status( 'Таблица сохранена в папку загрузок.' );
+	download( buildCsv( state.visible ), `${fileBase()} – Kollisionen.csv`, 'text/csv' );
+	status( 'Tabelle im Download-Ordner gespeichert.' );
 
 }
 
@@ -880,7 +878,7 @@ function syncControls() {
 
 	$( 'inTitle' ).value = state.title;
 	$( 'inUser' ).value = state.user;
-	$( 'inTol' ).value = state.settings.tolerance;
+	$( 'chkTouches' ).checked = state.settings.showTouches;
 	$( 'chkClip' ).checked = state.settings.clipEnabled;
 	$( 'inMargin' ).value = state.settings.clipMargin;
 	$( 'selGroup' ).value = state.settings.groupBy;
@@ -932,14 +930,23 @@ $( 'inUser' ).addEventListener( 'input', ( e ) => {
 	} catch { /* не страшно */ }
 
 } );
-$( 'inTol' ).addEventListener( 'input', ( e ) => {
+$( 'chkTouches' ).addEventListener( 'change', ( e ) => {
 
-	state.settings.tolerance = Math.max( 0, parseFloat( e.target.value ) || 0 );
-	if ( state.checked ) {
+	state.settings.showTouches = e.target.checked;
+	if ( state.checked && state.settings.showTouches ) {
 
-		// при уменьшении допуска в списке появляются пары, для которых записей ещё не было
-		const made = createRecords( state.records, state.clashes, { tolerance: toleranceM(), sceneOrigin: state.sceneOrigin, now: new Date().toISOString(), nextNumber: state.nextNumber, markNew: false } );
+		// касаниям, найденным при последней проверке, нужны свои записи
+		const made = createRecords( state.records, state.clashes, { includeTouches: true, sceneOrigin: state.sceneOrigin, now: new Date().toISOString(), nextNumber: state.nextNumber, markNew: false } );
 		state.nextNumber = made.nextNumber;
+
+	} else if ( ! state.settings.showTouches ) {
+
+		// нетронутые записи касаний убираем, чтобы они не занимали номера и не попадали в проект
+		const keep = ( r ) => ! isTouch( r.live ? r.live.depth : r.depth ) || r.status !== 'new' || r.comment || r.view;
+		for ( const r of state.records ) if ( ! keep( r ) && r.live ) r.live.record = null;
+		state.records = state.records.filter( keep );
+		state.nextNumber = state.records.reduce( ( m, r ) => Math.max( m, r.id ), 0 ) + 1;
+		if ( state.selected && ! state.records.includes( state.selected ) ) deselect();
 
 	}
 

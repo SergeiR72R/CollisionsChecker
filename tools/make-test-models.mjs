@@ -220,30 +220,30 @@ function makeSite( copies = 1 ) {
 
 	};
 
-	const concrete = material( 'Бетон', [ 0.75, 0.75, 0.72 ] );
-	const steel = material( 'Сталь', [ 0.3, 0.45, 0.8 ] );
-	const tray = material( 'Лоток', [ 0.2, 0.7, 0.3 ] );
+	const concrete = material( 'Beton', [ 0.75, 0.75, 0.72 ] );
+	const steel = material( 'Stahl', [ 0.3, 0.45, 0.8 ] );
+	const tray = material( 'Trasse', [ 0.2, 0.7, 0.3 ] );
 
-	const root = model( 'Площадка', 0, { t: SITE_ORIGIN } );
+	const root = model( 'Werk', 0, { t: SITE_ORIGIN } );
 	// Для нагрузочной проверки: дополнительные корпуса с мелкими объектами.
 	for ( let c = 1; c < copies; c ++ ) {
 
-		const b = model( `Корпус ${c + 1}`, root, { t: [ ( c % 20 ) * 50, Math.floor( c / 20 ) * 50 + 30, 0 ] } );
-		for ( let k = 0; k < 500; k ++ ) model( `Элемент ${k}`, b, { t: [ ( k % 25 ) * 1.2, Math.floor( k / 25 ) * 1.2, 0 ] }, geometry( cylinderZ( 0.2, 0, 3, 16 ) ), steel );
+		const b = model( `Gebäude ${c + 1}`, root, { t: [ ( c % 20 ) * 50, Math.floor( c / 20 ) * 50 + 30, 0 ] } );
+		for ( let k = 0; k < 500; k ++ ) model( `Element ${k}`, b, { t: [ ( k % 25 ) * 1.2, Math.floor( k / 25 ) * 1.2, 0 ] }, geometry( cylinderZ( 0.2, 0, 3, 16 ) ), steel );
 
 	}
 
-	const building = model( 'Корпус 1', root, { t: [ 0, 0, 0 ] } );
-	model( 'Плита перекрытия', building, {}, geometry( boxMesh( 0, 0, - 0.3, 30, 12, 0 ) ), concrete );
-	model( 'Стена по оси А', building, {}, geometry( boxMesh( 0, 0, 0, 30, 0.3, 6 ) ), concrete );
-	model( 'Отмостка', root, {}, geometry( boxMesh( - 5, - 5, - 0.2, 35, 0, 0 ) ), concrete );
+	const building = model( 'Gebäude 1', root, { t: [ 0, 0, 0 ] } );
+	model( 'Geschossdecke', building, {}, geometry( boxMesh( 0, 0, - 0.3, 30, 12, 0 ) ), concrete );
+	model( 'Wand Achse A', building, {}, geometry( boxMesh( 0, 0, 0, 30, 0.3, 6 ) ), concrete );
+	model( 'Außenfläche', root, {}, geometry( boxMesh( - 5, - 5, - 0.2, 35, 0, 0 ) ), concrete );
 	// Труба: цилиндр вдоль локальной Z, поворот на 90° вокруг Y кладёт его вдоль X.
-	model( 'Трубопровод Т1', building, { t: [ 15, - 0.9, 3.0 ], r: [ 0, 90, 0 ] }, geometry( cylinderZ( 0.1, - 10, 10 ) ), steel );
-	model( 'Лоток кабельный Л1', building, {}, geometry( boxMesh( 2, - 0.45, 4.4, 28, - 0.15, 4.5 ) ), tray );
+	model( 'Rohrleitung R1', building, { t: [ 15, - 0.9, 3.0 ], r: [ 0, 90, 0 ] }, geometry( cylinderZ( 0.1, - 10, 10 ) ), steel );
+	model( 'Kabeltrasse K1', building, {}, geometry( boxMesh( 2, - 0.45, 4.4, 28, - 0.15, 4.5 ) ), tray );
 	// Две колонны с общей геометрией (как экземпляры в Navisworks).
 	const col = geometry( boxMesh( - 0.2, - 0.2, 0, 0.2, 0.2, 6 ) );
-	model( 'Колонна К1', building, { t: [ 10, 6, 0 ] }, col, concrete );
-	model( 'Колонна К2', building, { t: [ 20, 6, 0 ] }, col, concrete );
+	model( 'Stütze S1', building, { t: [ 10, 6, 0 ] }, col, concrete );
+	model( 'Stütze S2', building, { t: [ 20, 6, 0 ] }, col, concrete );
 
 	const globalSettings = { name: 'GlobalSettings', children: [ P70(
 		{ name: 'P', props: [ S( 'UpAxis' ), S( 'int' ), S( 'Integer' ), S( '' ), I( 2 ) ] },

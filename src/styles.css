@@ -11,12 +11,12 @@ html, body { margin: 0; height: 100%; font: 13px/1.4 "Segoe UI Variable Text", "
 button, input, select, textarea { font: inherit; color: inherit; }
 
 /* шапка */
-header { height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 1px 6px rgba(0,0,0,.06); position: relative; z-index: 5; }
-.brand { font-size: 19px; font-weight: 700; letter-spacing: .09em; white-space: nowrap; margin-right: 10px; }
-.brand .b1 { color: var(--navy); }
-.brand .b2 { color: var(--lime-d); }
+header { height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 1px 6px rgba(0,0,0,.06); position: relative; z-index: 5; }
+.brand { display: flex; align-items: center; height: 100%; }
+.brand img { height: 30px; display: block; }
+.appname { color: var(--navy); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; white-space: nowrap; padding: 0 12px; margin-right: 4px; border-left: 2px solid var(--lime); }
 header .spacer { flex: 1; }
-header .title { width: 260px; border-color: transparent; background: var(--bg); font-weight: 600; }
+header .title { width: 240px; border-color: transparent; background: var(--bg); font-weight: 600; }
 header .title:focus, header .title:hover { border-color: var(--line); background: #fff; }
 header .user { width: 130px; }
 
@@ -37,7 +37,7 @@ textarea { height: auto; width: 100%; resize: vertical; }
 .pop button { border: none; justify-content: flex-start; font-weight: 400; color: var(--text); }
 
 /* левая панель */
-.layout { display: flex; height: calc(100% - 52px); }
+.layout { display: flex; height: calc(100% - 56px); }
 aside { width: 400px; min-width: 320px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
 .sec { padding: 12px 14px; border-bottom: 1px solid var(--line-l); }
 .sec.grow { flex: 1; display: flex; flex-direction: column; min-height: 360px; }

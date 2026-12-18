@@ -131,7 +131,7 @@ export async function findClashes( siteModels, scaffoldModels, { onProgress = ()
 	let done = 0;
 	for ( const [ a, ac, s, sc ] of tasks ) {
 
-		onProgress( done / Math.max( 1, tasks.length ), `Подготовка и проверка: часть ${done + 1} из ${tasks.length}` );
+		onProgress( done / Math.max( 1, tasks.length ), `Vorbereitung und Prüfung: Teil ${done + 1} von ${tasks.length}` );
 		await tick();
 		const sBvh = ensureBvh( sc );
 		const aBvh = ensureBvh( ac );
@@ -191,7 +191,7 @@ export async function findClashes( siteModels, scaffoldModels, { onProgress = ()
 
 	}
 
-	onProgress( 1, 'Готово' );
+	onProgress( 1, 'Fertig' );
 
 	// Перевод в координаты сцены и итоговые записи.
 	const result = [];

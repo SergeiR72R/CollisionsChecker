@@ -1,62 +1,64 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Проверка столкновений лесов</title>
+<title>Kollisionsprüfung Gerüst – promaintain</title>
+<link rel="icon" type="image/png" href="/*FAVICON*/">
 <style>/*STYLE*/</style>
 </head>
 <body>
 <header>
-	<div class="brand"><span class="b1">проверка</span><span class="b2">лесов</span></div>
-	<input id="inTitle" class="title" type="text" placeholder="Название проекта" aria-label="Название проекта">
+	<a class="brand" href="https://www.promaintain.de/" target="_blank" rel="noopener" title="promaintain"><img id="logo" src="/*LOGO*/" alt="promaintain"></a>
+	<span class="appname">Kollisionsprüfung Gerüst</span>
+	<input id="inTitle" class="title" type="text" placeholder="Projektname" aria-label="Projektname">
 	<div class="spacer"></div>
-	<input id="inUser" class="user" type="text" placeholder="Ваше имя" title="Подписывается под изменениями статусов и в отчёте" aria-label="Ваше имя">
-	<label class="btn">Открыть проект…<input id="inProject" type="file" multiple accept=".json,.fbx,.stl,.obj,.glb,.gltf"></label>
-	<button id="btnSave" title="Ctrl+S">Сохранить проект</button>
+	<input id="inUser" class="user" type="text" placeholder="Ihr Name" title="Wird bei Statusänderungen und im Bericht vermerkt" aria-label="Ihr Name">
+	<label class="btn">Projekt öffnen …<input id="inProject" type="file" multiple accept=".json,.fbx,.stl,.obj,.glb,.gltf"></label>
+	<button id="btnSave" title="Strg+S">Projekt speichern</button>
 	<div class="menu">
-		<button id="btnReport">Отчёт ▾</button>
+		<button id="btnReport">Bericht ▾</button>
 		<div id="reportMenu" class="pop hidden">
-			<button id="btnReportHtml">Отчёт со снимками (HTML, печать в PDF)</button>
-			<button id="btnReportCsv">Таблица для Excel (CSV)</button>
+			<button id="btnReportHtml">Bericht mit Bildern (HTML, als PDF druckbar)</button>
+			<button id="btnReportCsv">Tabelle für Excel (CSV)</button>
 		</div>
 	</div>
-	<button id="btnHelp">Справка</button>
+	<button id="btnHelp">Hilfe</button>
 </header>
 <div class="layout">
 	<aside>
 		<details id="secModels" class="sec" open>
-			<summary><h2>Модели</h2><span id="modelsSummary" class="sum"></span></summary>
+			<summary><h2>Modelle</h2><span id="modelsSummary" class="sum"></span></summary>
 			<div class="row">
-				<label class="btn primary">+ Площадка<input id="inSite" type="file" multiple accept=".fbx,.obj,.glb,.gltf,.stl"></label>
-				<label class="btn primary">+ Леса<input id="inScaffold" type="file" multiple accept=".stl,.fbx,.obj,.glb,.gltf"></label>
+				<label class="btn primary">+ Bestand<input id="inSite" type="file" multiple accept=".fbx,.obj,.glb,.gltf,.stl"></label>
+				<label class="btn primary">+ Gerüst<input id="inScaffold" type="file" multiple accept=".stl,.fbx,.obj,.glb,.gltf"></label>
 			</div>
-			<p class="hint">Площадка — FBX из Navisworks, леса — FBX из Navisworks или STL из AutoCAD.</p>
+			<p class="hint">Bestand: FBX aus Navisworks. Gerüst: FBX aus Navisworks oder STL aus AutoCAD.</p>
 			<div id="pending"></div>
 			<div id="modelList"></div>
 		</details>
 		<section class="sec">
-			<h2>Проверка</h2>
+			<h2>Prüfung</h2>
 			<div class="row">
-				<label>Допуск, мм <input id="inTol" type="number" min="0" step="1" value="3" title="Пересечения мельче допуска считаются касанием и скрываются"></label>
-				<button id="btnRun" class="primary" disabled>Найти столкновения</button>
+				<button id="btnRun" class="primary" disabled>Kollisionen suchen</button>
+				<label class="tool" title="Flächen, die sich nur berühren (z. B. Fußplatte auf der Decke), ohne einzudringen"><input id="chkTouches" type="checkbox"> Berührungen anzeigen</label>
 			</div>
 			<div id="runInfo" class="info"></div>
 		</section>
 		<section class="sec grow">
-			<h2>Столкновения <span id="clashCount" class="badge"></span></h2>
+			<h2>Kollisionen <span id="clashCount" class="badge"></span></h2>
 			<div id="progressLine" class="progressline hidden"><div id="progressFill"></div></div>
 			<div id="chips" class="chips"></div>
 			<div class="row tools">
-				<input id="inSearch" type="text" placeholder="Поиск по имени, № или комментарию">
-				<select id="selGroup" title="Группировка">
-					<option value="none">Без групп</option>
-					<option value="site">По объекту площадки</option>
-					<option value="scaffold">По элементу лесов</option>
+				<input id="inSearch" type="text" placeholder="Suche …" title="Suche nach Name, Nummer oder Kommentar">
+				<select id="selGroup" title="Gruppierung">
+					<option value="none">Ohne Gruppen</option>
+					<option value="site">Nach Bestandsobjekt</option>
+					<option value="scaffold">Nach Gerüstelement</option>
 				</select>
-				<select id="selSort" title="Сортировка">
-					<option value="depth">По глубине</option>
-					<option value="id">По номеру</option>
+				<select id="selSort" title="Sortierung">
+					<option value="depth">Nach Tiefe</option>
+					<option value="id">Nach Nummer</option>
 				</select>
 			</div>
 			<div id="clashList" class="list" tabindex="0"></div>
@@ -65,47 +67,47 @@
 	<main>
 		<div id="viewport"></div>
 		<div class="toolbar">
-			<div class="seg" id="segDisplay" title="Что показывать при выбранном столкновении (клавиша D)">
-				<button data-mode="normal">Вся модель</button>
-				<button data-mode="dim">Затенить</button>
-				<button data-mode="pair">Только пара</button>
+			<div class="seg" id="segDisplay" title="Darstellung bei ausgewählter Kollision (Taste D)">
+				<button data-mode="normal">Gesamtmodell</button>
+				<button data-mode="dim">Abblenden</button>
+				<button data-mode="pair">Nur Paar</button>
 			</div>
-			<label class="tool" title="Скрыть всё, что дальше заданного запаса от лесов"><input id="chkClip" type="checkbox" checked> Обрезка по лесам</label>
-			<label class="tool">запас, м <input id="inMargin" type="number" min="0" step="1" value="5"></label>
-			<button id="btnFrame" title="Клавиша F">Показать всё</button>
+			<label class="tool" title="Alles ausblenden, was weiter als der Abstand vom Gerüst entfernt ist"><input id="chkClip" type="checkbox" checked> Zuschnitt am Gerüst</label>
+			<label class="tool">Abstand, m <input id="inMargin" type="number" min="0" step="1" value="5"></label>
+			<button id="btnFrame" title="Taste F">Alles zeigen</button>
 		</div>
 		<div id="details" class="details hidden"></div>
 		<div id="statusbar"></div>
 	</main>
 </div>
-<div id="progress" class="overlay hidden"><div class="box"><div id="progressText">Загрузка…</div><div class="bar"><div id="progressBar"></div></div></div></div>
+<div id="progress" class="overlay hidden"><div class="box"><div id="progressText">Wird geladen …</div><div class="bar"><div id="progressBar"></div></div></div></div>
 <div id="help" class="overlay hidden"><div class="box help">
-	<h2>Справка</h2>
-	<h3>Порядок работы</h3>
+	<h2>Hilfe</h2>
+	<h3>Ablauf</h3>
 	<ol>
-		<li>Добавьте площадку и леса. Область вокруг лесов обрезается автоматически.</li>
-		<li>Нажмите «Найти столкновения» и идите по списку, отмечая статусы.</li>
-		<li>Сохраните проект и положите его рядом с моделями — коллега откроет его и увидит ваши отметки.</li>
-		<li>После исправления лесов загрузите новую модель вместо старой и повторите проверку: исчезнувшие столкновения станут «Устранено», новые будут помечены.</li>
+		<li>Bestands- und Gerüstmodell hinzufügen. Der Bereich um das Gerüst wird automatisch zugeschnitten.</li>
+		<li>„Kollisionen suchen“ klicken und die Liste abarbeiten, dabei den Status setzen. Jede Durchdringung gilt als Kollision.</li>
+		<li>Projekt speichern und neben die Modelle legen – Kollegen öffnen es und sehen Ihre Einträge.</li>
+		<li>Nach der Korrektur des Gerüsts das neue Modell statt des alten laden und erneut prüfen: verschwundene Kollisionen werden „Entfallen“, neue werden markiert.</li>
 	</ol>
-	<h3>Мышь</h3>
+	<h3>Maus</h3>
 	<ul>
-		<li>Левая кнопка — вращение, правая — сдвиг, колесо — приближение к курсору.</li>
-		<li>Двойной щелчок — центр вращения. Щелчок по объекту — его имя и координаты.</li>
+		<li>Linke Taste – drehen, rechte Taste – verschieben, Mausrad – zum Cursor zoomen.</li>
+		<li>Doppelklick – Drehpunkt setzen. Klick auf ein Objekt – Name und Koordinaten.</li>
 	</ul>
-	<h3>Клавиши</h3>
+	<h3>Tasten</h3>
 	<table class="keys">
-		<tr><td><kbd>↓</kbd> <kbd>↑</kbd></td><td>следующее и предыдущее столкновение</td></tr>
-		<tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>статус: новое, в работе, исправлено, допустимо</td></tr>
-		<tr><td><kbd>Пробел</kbd></td><td>отметить «Исправлено» и перейти к следующему</td></tr>
-		<tr><td><kbd>D</kbd></td><td>вся модель → затенить → только пара</td></tr>
-		<tr><td><kbd>V</kbd></td><td>запомнить текущий вид для столкновения</td></tr>
-		<tr><td><kbd>F</kbd></td><td>вернуть камеру к столкновению (или показать всё)</td></tr>
-		<tr><td><kbd>Esc</kbd></td><td>снять выбор</td></tr>
-		<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>сохранить проект</td></tr>
+		<tr><td><kbd>↓</kbd> <kbd>↑</kbd></td><td>nächste und vorherige Kollision</td></tr>
+		<tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Status: neu, in Bearbeitung, behoben, zulässig</td></tr>
+		<tr><td><kbd>Leertaste</kbd></td><td>„Behoben“ setzen und zur nächsten</td></tr>
+		<tr><td><kbd>D</kbd></td><td>Gesamtmodell → Abblenden → Nur Paar</td></tr>
+		<tr><td><kbd>V</kbd></td><td>aktuelle Ansicht für die Kollision speichern</td></tr>
+		<tr><td><kbd>F</kbd></td><td>Kamera zurück zur Kollision (oder alles zeigen)</td></tr>
+		<tr><td><kbd>Esc</kbd></td><td>Auswahl aufheben</td></tr>
+		<tr><td><kbd>Strg</kbd>+<kbd>S</kbd></td><td>Projekt speichern</td></tr>
 	</table>
-	<p class="hint">Модели обрабатываются только на этом компьютере и никуда не отправляются. В файл проекта модели не входят — только список файлов, размещение, статусы, комментарии и виды.</p>
-	<button id="btnHelpClose" class="primary">Закрыть</button>
+	<p class="hint">Die Modelle werden nur auf diesem Computer verarbeitet und nirgendwohin gesendet. Die Projektdatei enthält keine Modelle – nur die Dateiliste, Platzierung, Status, Kommentare und Ansichten.</p>
+	<button id="btnHelpClose" class="primary">Schließen</button>
 </div></div>
 <script>/*SCRIPT*/</script>
 </body>

@@ -40,7 +40,7 @@ function objectToModel( root, { maxChunkVertices, zUp } ) {
 		const c = mat?.color ? [ mat.color.r, mat.color.g, mat.color.b ] : [ 0.72, 0.72, 0.72 ];
 		const names = [];
 		for ( let p = o; p && p !== root; p = p.parent ) if ( p.name ) names.unshift( p.name );
-		builder.addObject( names.join( ' / ' ) || 'Объект', c, positions, tris );
+		builder.addObject( names.join( ' / ' ) || 'Objekt', c, positions, tris );
 
 	} );
 
@@ -55,7 +55,7 @@ export async function parseWithThree( file, ext, { maxChunkVertices } = {} ) {
 	if ( ext === 'fbx' ) {
 
 		root = new FBXLoader().parse( buf, '' );
-		format = 'FBX (текстовый)';
+		format = 'FBX (ASCII)';
 		metersPerUnit = 0.01;
 
 	} else if ( ext === 'obj' ) {

@@ -40,13 +40,13 @@ export function parseProject( text ) {
 
 	} catch {
 
-		throw new Error( 'Файл не является проектом: это не JSON.' );
+		throw new Error( 'Die Datei ist kein Projekt: kein gültiges JSON.' );
 
 	}
 
-	if ( ! data || data.app !== APP ) throw new Error( 'Файл не является проектом этой программы.' );
-	if ( data.version > VERSION ) throw new Error( 'Проект сохранён более новой версией программы. Обновите файл программы.' );
-	if ( ! Array.isArray( data.models ) || ! Array.isArray( data.records ) ) throw new Error( 'Проект повреждён: нет списка моделей или столкновений.' );
+	if ( ! data || data.app !== APP ) throw new Error( 'Die Datei ist kein Projekt dieses Programms.' );
+	if ( data.version > VERSION ) throw new Error( 'Das Projekt wurde mit einer neueren Programmversion gespeichert. Bitte die Programmdatei aktualisieren.' );
+	if ( ! Array.isArray( data.models ) || ! Array.isArray( data.records ) ) throw new Error( 'Projekt beschädigt: Modell- oder Kollisionsliste fehlt.' );
 	const records = data.records.map( deserializeRecord );
 	const maxId = records.reduce( ( m, r ) => Math.max( m, r.id ), 0 );
 	return {

@@ -17,7 +17,7 @@ export class BlockReader {
 	// Возвращает { u8, dv, base }: абсолютная позиция p → индекс p - base.
 	async view( start, end ) {
 
-		if ( end > this.size ) throw new Error( 'Файл обрезан или повреждён (чтение за концом файла)' );
+		if ( end > this.size ) throw new Error( 'Datei abgeschnitten oder beschädigt (Lesen über das Dateiende hinaus)' );
 		if ( start >= this.base && end <= this.base + this.u8.length ) return this;
 		const len = Math.min( this.size - start, Math.max( end - start, this.blockSize ) );
 		const buf = await this.source.slice( start, start + len ).arrayBuffer();

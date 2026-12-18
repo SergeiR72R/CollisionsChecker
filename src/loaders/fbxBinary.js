@@ -99,7 +99,7 @@ function parseProps( r, h ) {
 
 			}
 
-			default: throw new Error( `FBX: неизвестный тип свойства «${t}»` );
+			default: throw new Error( `FBX: unbekannter Eigenschaftstyp „${t}“` );
 
 		}
 
@@ -274,9 +274,9 @@ export async function parseFbxBinary( file, { onProgress = () => {}, maxChunkVer
 
 	const r = new BlockReader( file );
 	await r.view( 0, 27 );
-	if ( textDecoder.decode( r.u8.subarray( 0, 20 ) ) !== MAGIC ) throw new Error( 'Это не двоичный FBX' );
+	if ( textDecoder.decode( r.u8.subarray( 0, 20 ) ) !== MAGIC ) throw new Error( 'Keine binäre FBX-Datei' );
 	const version = r.dv.getUint32( 23, true );
-	if ( version < 7000 ) throw new Error( `Версия FBX ${version} слишком старая. Экспортируйте в формате FBX 2014 или новее.` );
+	if ( version < 7000 ) throw new Error( `FBX-Version ${version} ist zu alt. Bitte als FBX 2014 oder neuer exportieren.` );
 	const wide = version >= 7500;
 
 	let lastYield = performance.now();
@@ -342,7 +342,7 @@ export async function parseFbxBinary( file, { onProgress = () => {}, maxChunkVer
 				}
 
 				p = ch.end;
-				onProgress( 0.3 * p / r.size, 'Чтение структуры модели…' );
+				onProgress( 0.3 * p / r.size, 'Modellstruktur wird gelesen …' );
 				await breathe();
 
 			}
@@ -466,11 +466,11 @@ export async function parseFbxBinary( file, { onProgress = () => {}, maxChunkVer
 
 			const mats = modelMaterials.get( modelId );
 			const color = ( mats && materials.get( mats[ 0 ] ) ) || DEFAULT_COLOR;
-			builder.addObject( pathOf( modelId ) || model.name || 'Объект', color, out, tris );
+			builder.addObject( pathOf( modelId ) || model.name || 'Objekt', color, out, tris );
 
 		}
 
-		onProgress( 0.3 + 0.7 * ( g + 1 ) / geometries.length, `Геометрия: ${g + 1} из ${geometries.length}` );
+		onProgress( 0.3 + 0.7 * ( g + 1 ) / geometries.length, `Geometrie: ${g + 1} von ${geometries.length}` );
 		await breathe();
 
 	}

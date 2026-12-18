@@ -19,8 +19,12 @@ const result = await build( {
 } );
 const js = result.outputFiles[ 0 ].text.replace( /<\/script/gi, '<\\/script' );
 const css = readFileSync( join( root, 'src/styles.css' ), 'utf8' );
+const dataUri = ( f ) => `data:image/png;base64,${readFileSync( join( root, 'src/assets', f ) ).toString( 'base64' )}`;
+const logo = dataUri( 'logo-pm.png' );
 const html = readFileSync( join( root, 'src/index.html' ), 'utf8' )
 	.replace( '/*STYLE*/', () => css )
+	.replace( '/*LOGO*/', () => logo )
+	.replace( '/*FAVICON*/', () => dataUri( 'favicon-32.png' ) )
 	.replace( '/*SCRIPT*/', () => js );
 mkdirSync( join( root, 'dist' ), { recursive: true } );
 writeFileSync( join( root, 'dist/CollisionsChecker.html' ), html );

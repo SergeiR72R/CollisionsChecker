@@ -32,15 +32,15 @@ test( 'FBX: структура, единицы, иерархия и экземп
 	const { site, origin } = await loadAll();
 	assert.equal( site.placement.unit, 'm' );
 	assert.equal( site.objects.count, 7 );
-	assert.ok( site.objects.names.includes( 'Площадка / Корпус 1 / Стена по оси А' ) );
+	assert.ok( site.objects.names.includes( 'Werk / Gebäude 1 / Wand Achse A' ) );
 	// Труба после поворота лежит вдоль X от 5 до 25 м относительно начала площадки.
-	const pipe = objectBox( site, byName( site, 'Трубопровод Т1' ), new Box3() );
+	const pipe = objectBox( site, byName( site, 'Rohrleitung R1' ), new Box3() );
 	const abs = ( v, k ) => v + origin[ k ];
 	assert.ok( Math.abs( abs( pipe.min.x, 0 ) - ( SITE_ORIGIN[ 0 ] + 5 ) ) < 1e-3, `pipe min x ${abs( pipe.min.x, 0 )}` );
 	assert.ok( Math.abs( abs( pipe.max.x, 0 ) - ( SITE_ORIGIN[ 0 ] + 25 ) ) < 1e-3 );
 	assert.ok( Math.abs( abs( ( pipe.min.z + pipe.max.z ) / 2, 2 ) - ( SITE_ORIGIN[ 2 ] + 3 ) ) < 1e-3 );
 	// Вторая колонна — экземпляр той же геометрии со своим смещением.
-	const k2 = objectBox( site, byName( site, 'Колонна К2' ), new Box3() );
+	const k2 = objectBox( site, byName( site, 'Stütze S2' ), new Box3() );
 	assert.ok( Math.abs( abs( k2.min.x, 0 ) - ( SITE_ORIGIN[ 0 ] + 19.8 ) ) < 1e-3 );
 
 } );
@@ -76,19 +76,19 @@ for ( const chunkVertices of [ undefined, 200 ] ) {
 		const all = await findClashes( [ site ], [ scaf ] );
 		const real = all.filter( ( c ) => c.depth >= 0.001 );
 		const count = ( name ) => real.filter( ( c ) => site.objects.names[ c.siteObject ].endsWith( name ) ).length;
-		assert.equal( count( 'Трубопровод Т1' ), 8 );
-		assert.equal( count( 'Стена по оси А' ), 2 );
-		assert.equal( count( 'Лоток кабельный Л1' ), 10 );
+		assert.equal( count( 'Rohrleitung R1' ), 8 );
+		assert.equal( count( 'Wand Achse A' ), 2 );
+		assert.equal( count( 'Kabeltrasse K1' ), 10 );
 		assert.equal( real.length, EXPECTED_CLASHES );
 		// Опорные пластины только касаются отмостки.
-		const touches = all.filter( ( c ) => site.objects.names[ c.siteObject ].endsWith( 'Отмостка' ) );
+		const touches = all.filter( ( c ) => site.objects.names[ c.siteObject ].endsWith( 'Außenfläche' ) );
 		assert.equal( touches.length, 24 );
 		assert.ok( touches.every( ( c ) => c.depth < 1e-4 ) );
 		// Глубина — наименьший сдвиг, разводящий пару.
 		const depthOf = ( name ) => real.filter( ( c ) => site.objects.names[ c.siteObject ].endsWith( name ) ).map( ( c ) => Math.round( c.depth * 1000 ) );
-		assert.deepEqual( [ ...new Set( depthOf( 'Стена по оси А' ) ) ], [ 100 ] ); // анкер зашёл в стену на 100 мм
-		assert.deepEqual( [ ...new Set( depthOf( 'Трубопровод Т1' ) ) ], [ 124 ] ); // ригель поднять на 124 мм
-		assert.deepEqual( [ ...new Set( depthOf( 'Лоток кабельный Л1' ) ) ], [ 74 ] ); // стойку отодвинуть на 74 мм
+		assert.deepEqual( [ ...new Set( depthOf( 'Wand Achse A' ) ) ], [ 100 ] ); // анкер зашёл в стену на 100 мм
+		assert.deepEqual( [ ...new Set( depthOf( 'Rohrleitung R1' ) ) ], [ 124 ] ); // ригель поднять на 124 мм
+		assert.deepEqual( [ ...new Set( depthOf( 'Kabeltrasse K1' ) ) ], [ 74 ] ); // стойку отодвинуть на 74 мм
 
 	} );
 
@@ -116,11 +116,11 @@ test( 'Повторная проверка сохраняет статусы, н
 	const records = [];
 	const first = await findClashes( [ site ], [ scaf ] );
 	mergeCheck( records, first, { sceneOrigin: origin, now: 't1' } );
-	let { nextNumber, created } = createRecords( records, first, { tolerance: 0.003, sceneOrigin: origin, now: 't1', nextNumber: 1 } );
+	let { nextNumber, created } = createRecords( records, first, { sceneOrigin: origin, now: 't1', nextNumber: 1 } );
 	assert.equal( created, 20 );
 	assert.deepEqual( records.map( ( r ) => r.id ), [ ...Array( 20 ).keys() ].map( ( k ) => k + 1 ) );
-	const anchor = records.find( ( r ) => r.siteName.endsWith( 'Стена по оси А' ) );
-	const pipe = records.find( ( r ) => r.siteName.endsWith( 'Трубопровод Т1' ) );
+	const anchor = records.find( ( r ) => r.siteName.endsWith( 'Wand Achse A' ) );
+	const pipe = records.find( ( r ) => r.siteName.endsWith( 'Rohrleitung R1' ) );
 	anchor.status = 'fixed';
 	pipe.status = 'ok';
 	pipe.comment = 'согласовано';
@@ -131,7 +131,7 @@ test( 'Повторная проверка сохраняет статусы, н
 	assert.equal( project.records.length, 20 );
 	assert.equal( project.models[ 1 ].placement.x, SITE_ORIGIN[ 0 ] );
 	assert.deepEqual( project.records.find( ( r ) => r.id === pipe.id ).comment, 'согласовано' );
-	assert.throws( () => parseProject( '{"app":"other"}' ), /не является проектом/ );
+	assert.throws( () => parseProject( '{"app":"other"}' ), /kein Projekt/ );
 	assert.ok( ! ( 'live' in serializeRecord( pipe ) ) );
 
 	// Вторая проверка — на записях из проекта и исправленной модели лесов.
@@ -139,19 +139,19 @@ test( 'Повторная проверка сохраняет статусы, н
 	const scaf2 = await loadScaffold( new Blob( [ makeScaffold( 1, { fixed: true } ) ] ), origin );
 	const second = await findClashes( [ site ], [ scaf2 ] );
 	const summary = mergeCheck( restored, second, { sceneOrigin: origin, now: 't2' } );
-	const made = createRecords( restored, second, { tolerance: 0.003, sceneOrigin: origin, now: 't2', nextNumber: project.nextNumber, markNew: true } );
+	const made = createRecords( restored, second, { sceneOrigin: origin, now: 't2', nextNumber: project.nextNumber, markNew: true } );
 	assert.equal( summary.matched, 18 + 24 - 24 ); // 18 прежних столкновений найдены снова
 	assert.equal( summary.gone, 2 );
 	assert.equal( made.created, 1 );
 	const gone = restored.filter( ( r ) => r.status === 'gone' );
-	assert.ok( gone.every( ( r ) => r.siteName.endsWith( 'Стена по оси А' ) && r.live === null ) );
+	assert.ok( gone.every( ( r ) => r.siteName.endsWith( 'Wand Achse A' ) && r.live === null ) );
 	assert.equal( gone.find( ( r ) => r.id === anchor.id ).prevStatus, 'fixed' );
 	const pipe2 = restored.find( ( r ) => r.id === pipe.id );
 	assert.equal( pipe2.status, 'ok' );
 	assert.ok( pipe2.live );
 	const fresh = restored.find( ( r ) => r.isNew );
 	assert.equal( fresh.id, 21 );
-	assert.ok( fresh.siteName.endsWith( 'Лоток кабельный Л1' ) );
+	assert.ok( fresh.siteName.endsWith( 'Kabeltrasse K1' ) );
 
 	// Третья проверка — снова на старой модели: устранённые возвращаются.
 	const third = await findClashes( [ site ], [ scaf ] );

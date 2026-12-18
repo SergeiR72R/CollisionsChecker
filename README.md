@@ -1,133 +1,133 @@
-# Проверка столкновений лесов
+# Kollisionsprüfung Gerüst
 
-Программа в браузере: подключает модель строительных лесов к модели площадки
-и находит места, где леса пересекаются с существующими конструкциями.
-Лицензия Autodesk проектировщикам не нужна. Модели обрабатываются только
-на компьютере пользователя и никуда не отправляются.
+Browser-Programm für promaintain: verbindet ein Gerüstmodell mit dem Bestandsmodell
+der Anlage und findet die Stellen, an denen das Gerüst bestehende Bauteile und
+Anlagen durchdringt. Eine Autodesk-Lizenz wird an den Arbeitsplätzen nicht benötigt.
+Die Modelle werden nur auf dem eigenen Computer verarbeitet und nirgendwohin gesendet.
 
-## Как запустить
+## Start
 
-Откройте файл `dist/CollisionsChecker.html` в Chrome или Edge: двойной щелчок,
-без установки и без интернета. Файл можно положить на общий сетевой диск.
+`dist/CollisionsChecker.html` in Chrome oder Edge öffnen – Doppelklick genügt,
+keine Installation, kein Internet. Die Datei kann auf einem Netzlaufwerk liegen.
 
-## Подготовка моделей
+## Modelle vorbereiten
 
-### Площадка: FBX из Navisworks (одно рабочее место с лицензией)
+### Bestand: FBX aus Navisworks (ein Arbeitsplatz mit Lizenz)
 
-1. Откройте NWD заказчика.
-2. Оставьте видимой только зону, где будут леса, с запасом вокруг
-   (секущая рамка или скрытие лишнего). Целиком модель на несколько гигабайт
-   браузер не откроет — выгружайте по зонам, их можно загрузить вместе.
-3. «Вывод» → «Экспорт сцены» → FBX. В окне параметров:
-   - текстуры, источники света, камеры — снять;
-   - ограничение полигонов — выключено;
-   - единицы — «Метр»;
-   - формат — двоичный, версия FBX 2020.
-4. Положите FBX на общий диск.
+1. NWD, NWF oder NWC des Kunden öffnen. Bei NWF müssen alle verknüpften Dateien gefunden werden.
+2. Nur den Bereich sichtbar lassen, in dem das Gerüst steht, mit etwas Abstand
+   („Auswahlrahmen“ in der Draufsicht → „Nicht ausgewählte ausblenden“).
+   Ein Modell mit mehreren Gigabyte öffnet der Browser nicht als Ganzes – bereichsweise
+   exportieren, mehrere Bereiche können zusammen geladen werden. Schnittboxen
+   werden beim Export nicht berücksichtigt, nur die Sichtbarkeit.
+3. Das Gerüst ausblenden, falls es im selben Navisworks-Modell liegt.
+4. „Ausgabe“ → „Szene exportieren“ → FBX:
+   - Texturen, Lichter, Kameras – aus;
+   - Polygonbegrenzung – aus;
+   - Einheiten – Meter;
+   - Format binär, Version FBX 2020.
 
-### Леса: STL из AutoCAD
+### Gerüst
 
-1. Сделайте копию чертежа лесов.
-2. Если элементы — блоки, расчлените их в копии: STLOUT принимает только 3D-тела.
-3. Не объединяйте элементы командой «Объединение»: каждое тело станет отдельным
-   элементом в списке столкновений.
-4. Команда `STLOUT`, выделите леса, двоичный файл — «Да».
+- **Aus Navisworks** (empfohlen, wenn das Gerüst dort vorliegt): nur das Gerüst
+  sichtbar lassen und genauso als FBX exportieren. Die Koordinaten stimmen dann
+  automatisch mit dem Bestand überein.
+- **Aus AutoCAD**: Kopie der Zeichnung anlegen, Blöcke auflösen (STLOUT nimmt nur
+  3D-Volumenkörper), Elemente nicht vereinigen, Befehl `STLOUT`, Binärdatei – „Ja“.
+  Liegen die Koordinaten weit vom Ursprung entfernt, das Gerüst näher an den Ursprung
+  verschieben und den Verschiebungsvektor im Programm als Einfügepunkt eintragen.
 
-Если леса начерчены в тех же координатах, что и площадка, совмещать ничего не
-нужно. Если координаты очень большие (геодезические), перенесите леса ближе к
-началу координат и введите вектор переноса в поле «Вставка» — STL хранит
-координаты с ограниченной точностью, и программа предупредит об этом.
+## Arbeit im Programm
 
-## Работа в программе
+1. „+ Bestand“ – FBX (auch mehrere Bereichsdateien).
+2. „+ Gerüst“ – FBX oder STL. Bei STL Einheiten (meist mm) und Platzierung prüfen.
+3. Der Bestand wird automatisch um das Gerüst zugeschnitten (Standard 5 m Abstand),
+   die Kamera richtet sich auf diesen Bereich. Abstand und Zuschnitt lassen sich in der
+   Leiste über dem Modell ändern. Gerüstobjekte, die weit abseits liegen, werden für
+   die Grenzen nicht berücksichtigt – das Programm weist darauf hin.
+4. „Kollisionen suchen“. Jede Durchdringung gilt als Kollision. Reine Berührungen
+   ohne Durchdringung (Fußplatte steht auf der Decke) werden ausgeblendet und können
+   mit „Berührungen anzeigen“ eingeblendet werden.
+5. Klick auf eine Zeile zeigt das Paar: Bestandsobjekt rot, Gerüstelement blau,
+   der Rest wird abgeblendet.
 
-1. «+ Площадка» — FBX (можно несколько файлов-зон).
-2. «+ Леса» — FBX из Navisworks или STL из AutoCAD. Для STL проверьте единицы
-   (обычно мм) и размещение.
-3. Площадка автоматически обрезается вокруг лесов с запасом (по умолчанию 5 м),
-   камера встаёт на эту область. Запас и саму обрезку можно менять на панели
-   над моделью. Объекты лесов, лежащие далеко в стороне от основной группы,
-   в границах не учитываются — программа об этом предупредит.
-4. Задайте допуск: пересечения мельче допуска считаются касанием
-   (опорная пластина стоит на плите) и скрываются.
-5. «Найти столкновения». Щелчок по строке списка показывает пару: объект
-   площадки — красным, элемент лесов — синим, остальная модель затеняется.
+Die Eindringtiefe ist eine Schätzung der kleinsten Verschiebung, die das Paar trennt
+(z. B. „Riegel um 124 mm anheben“).
 
-Глубина — оценка наименьшего сдвига, который разводит пару (например,
-«ригель поднять на 124 мм»).
+### Kollisionen abarbeiten
 
-### Разбор столкновений
+- Status: „Neu“, „In Bearbeitung“, „Behoben“, „Zulässig“. Zu jeder Kollision
+  Kommentar und eigene Ansicht speicherbar.
+- Darstellung: Gesamtmodell, Abblenden, Nur Paar.
+- Filter nach Status, Suche, Gruppierung nach Bestandsobjekt oder Gerüstelement
+  (eine Rohrleitung, die zehn Riegel trifft, ist eine Gruppe).
+- Der Balken unter der Überschrift zeigt den erledigten Anteil.
 
-- Статусы: «Новое», «В работе», «Исправлено», «Допустимо». К каждому
-  столкновению можно написать комментарий и запомнить удобный вид.
-- Режимы показа: вся модель, затенить остальное, только пара.
-- Фильтр по статусам, поиск, группировка по объекту площадки или элементу
-  лесов (одна труба, задетая десятью ригелями, — одна группа).
-- Полоса под заголовком списка показывает, какая доля уже разобрана.
-
-| Клавиша | Действие |
+| Taste | Aktion |
 |---|---|
-| ↓ ↑ | следующее и предыдущее столкновение |
-| 1 2 3 4 | статус: новое, в работе, исправлено, допустимо |
-| Пробел | «Исправлено» и переход к следующему |
-| D | вся модель → затенить → только пара |
-| V | запомнить вид |
-| F | вернуть камеру к столкновению |
-| Esc | снять выбор |
-| Ctrl+S | сохранить проект |
+| ↓ ↑ | nächste und vorherige Kollision |
+| 1 2 3 4 | Status: neu, in Bearbeitung, behoben, zulässig |
+| Leertaste | „Behoben“ setzen und zur nächsten |
+| D | Gesamtmodell → Abblenden → Nur Paar |
+| V | Ansicht speichern |
+| F | Kamera zurück zur Kollision |
+| Esc | Auswahl aufheben |
+| Strg+S | Projekt speichern |
 
-Мышь: левая кнопка — вращение, правая — сдвиг, колесо — масштаб к курсору,
-двойной щелчок — центр вращения, щелчок — имя объекта и координаты.
+Maus: linke Taste drehen, rechte Taste verschieben, Mausrad zum Cursor zoomen,
+Doppelklick setzt den Drehpunkt, Klick zeigt Objektname und Koordinaten.
 
-### Проект и передача коллегам
+### Projekt und Weitergabe an Kollegen
 
-«Сохранить проект» записывает файл `*.clash.json`: список моделей, их
-размещение, настройки, статусы, комментарии и виды. Сами модели в проект
-не входят. Положите проект рядом с FBX/STL на общем диске.
+„Projekt speichern“ schreibt eine Datei `*.clash.json`: Modellliste, Platzierung,
+Einstellungen, Status, Kommentare und Ansichten. Die Modelle selbst sind nicht
+enthalten – Projektdatei neben die FBX/STL-Dateien auf das Netzlaufwerk legen.
 
-Коллега нажимает «Открыть проект…» и выбирает файл проекта вместе с файлами
-моделей (или указывает модели следующим шагом). Проверка запускается сама,
-все отметки возвращаются на свои места.
+Kollegen klicken „Projekt öffnen …“ und wählen die Projektdatei zusammen mit den
+Modelldateien (oder geben die Modelle im nächsten Schritt an). Die Prüfung startet
+automatisch, alle Einträge stehen wieder an ihrem Platz.
 
-### Повторная проверка после исправления лесов
+### Erneute Prüfung nach Korrektur des Gerüsts
 
-Откройте проект и вместо старой модели лесов укажите новую. Программа сравнит
-результат с прошлой проверкой:
+Projekt öffnen und statt des alten Gerüstmodells das neue angeben. Das Programm
+vergleicht mit der letzten Prüfung:
 
-- столкновения, которых больше нет, получают статус «Устранено»;
-- появившиеся помечаются «новое»;
-- отмеченные «Исправлено», но оставшиеся в модели, помечаются «не устранено»;
-- статусы и комментарии остальных сохраняются.
+- nicht mehr vorhandene Kollisionen erhalten den Status „Entfallen“;
+- neue werden mit „neu“ markiert;
+- als „Behoben“ markierte, aber noch vorhandene werden mit „nicht behoben“ markiert;
+- Status und Kommentare der übrigen bleiben erhalten.
 
-Пары сопоставляются по геометрии (положение и размеры объектов), а не по
-именам, поэтому перенумерация объектов при новой выгрузке не мешает.
+Paare werden über die Geometrie (Lage und Abmessungen der Objekte) zugeordnet,
+nicht über Namen – eine neue Nummerierung beim Export stört daher nicht.
 
-### Отчёты
+### Berichte
 
-- «Отчёт со снимками» — HTML-страница со снимком каждого столкновения из
-  текущего списка (до 300 снимков). Для PDF: открыть в браузере → «Печать» →
-  «Сохранить как PDF».
-- «Таблица для Excel» — CSV.
+- „Bericht mit Bildern“ – HTML-Seite mit einem Bild je Kollision aus der aktuellen
+  Liste (bis 300 Bilder). Für PDF: im Browser öffnen → „Drucken“ → „Als PDF speichern“.
+- „Tabelle für Excel“ – CSV.
 
-В отчёт попадает то, что сейчас в списке, с учётом фильтров.
+Der Bericht enthält, was gerade in der Liste steht (inklusive Filter).
 
-## Поддерживаемые форматы
+## Unterstützte Formate
 
-| Формат | Площадка | Леса |
+| Format | Bestand | Gerüst |
 |---|---|---|
-| FBX двоичный (Navisworks, 3ds Max) | да, экономное чтение больших файлов | да |
-| STL (AutoCAD STLOUT) | да | да, элементы выделяются автоматически |
-| FBX текстовый, OBJ, glTF/GLB | да, для небольших файлов | да |
+| FBX binär (Navisworks, 3ds Max) | ja, sparsames Lesen großer Dateien | ja |
+| STL (AutoCAD STLOUT) | ja | ja, Elemente werden automatisch getrennt |
+| FBX ASCII, OBJ, glTF/GLB | ja, für kleinere Dateien | ja |
 
-## Ограничения
+## Grenzen
 
-- Элемент, целиком спрятанный внутри объекта (без пересечения поверхностей), не находится.
-- Глубина — оценка; для крупных невыпуклых объектов (навес, рельеф) она завышается.
-- Проверяется только пересечение; проверки минимального зазора пока нет.
-- Проект не блокируется при одновременной работе: если двое сохранят один файл,
-  останется версия того, кто сохранил последним.
-- Интерфейс только на русском.
+- Ein Element, das vollständig in einem Objekt steckt (ohne sich schneidende Flächen),
+  wird nicht gefunden.
+- Die Eindringtiefe ist eine Schätzung; bei großen nicht konvexen Objekten (Vordach,
+  Gelände) fällt sie zu hoch aus.
+- Berührung und Durchdringung werden bei 0,1 mm getrennt (Rechengenauigkeit).
+- Mindestabstände werden nicht geprüft, nur Durchdringungen.
+- Keine Sperre bei gleichzeitiger Arbeit: Speichern zwei Personen dieselbe
+  Projektdatei, bleibt die zuletzt gespeicherte Fassung.
 
-## Разработка
+## Entwicklung
 
 ```bash
 npm install
@@ -145,7 +145,6 @@ npm test
 npm run test-models && node tests/e2e.mjs
 ```
 
-`npm run test-models` создаёт тестовые модели в `test-data/` с заранее
-известными 20 столкновениями и «исправленную» версию лесов; `tests/e2e.mjs`
-проверяет собранный файл в Chromium: первую проверку, статусы, проект, отчёты
-и повторную проверку.
+`npm run test-models` erzeugt Testmodelle in `test-data/` mit bekannten
+20 Kollisionen und eine „korrigierte“ Gerüstversion; `tests/e2e.mjs` prüft die
+gebaute Datei in Chromium: erste Prüfung, Status, Projekt, Berichte und erneute Prüfung.

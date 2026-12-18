@@ -9,11 +9,11 @@ import { BufferGeometry, BufferAttribute, Matrix4, Box3, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 
 export const UNITS = [
-	{ id: 'mm', label: 'мм', m: 0.001 },
-	{ id: 'cm', label: 'см', m: 0.01 },
-	{ id: 'm', label: 'м', m: 1 },
-	{ id: 'in', label: 'дюйм', m: 0.0254 },
-	{ id: 'ft', label: 'фут', m: 0.3048 },
+	{ id: 'mm', label: 'mm', m: 0.001 },
+	{ id: 'cm', label: 'cm', m: 0.01 },
+	{ id: 'm', label: 'm', m: 1 },
+	{ id: 'in', label: 'Zoll', m: 0.0254 },
+	{ id: 'ft', label: 'Fuß', m: 0.3048 },
 ];
 
 let nextId = 1;
