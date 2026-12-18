@@ -297,6 +297,7 @@ export async function parseFbxBinary( file, { onProgress = () => {}, maxChunkVer
 	const materials = new Map(); // id → color
 	const geometries = []; // { id, pos, end }
 	let connectionsHeader = null;
+	let otherGeometry = 0; // кривые, NURBS и прочее, что не является сеткой
 
 	let pos = 27;
 	while ( pos < r.size ) {
@@ -320,6 +321,7 @@ export async function parseFbxBinary( file, { onProgress = () => {}, maxChunkVer
 					await r.view( ch.propsStart, ch.propsEnd );
 					const pr = parseProps( r, ch );
 					if ( pr[ 2 ] === 'Mesh' ) geometries.push( { id: pr[ 0 ], pos: ch.pos, end: ch.end } );
+					else otherGeometry ++;
 
 				} else if ( ch.name === 'Model' || ch.name === 'Material' ) {
 
@@ -478,7 +480,7 @@ export async function parseFbxBinary( file, { onProgress = () => {}, maxChunkVer
 		...builder.finish(),
 		metersPerUnit: unitScaleFactor ? unitScaleFactor / 100 : 0.01,
 		unitsFromFile: unitScaleFactor !== undefined,
-		info: { format: `FBX ${version}`, geometries: geometries.length, skipped },
+		info: { format: `FBX ${version}`, geometries: geometries.length, skipped, otherGeometry },
 	};
 
 }

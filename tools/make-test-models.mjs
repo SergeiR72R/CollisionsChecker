@@ -266,7 +266,9 @@ function makeSite( copies = 1 ) {
 
 // ---------- леса (STL, мм) ----------
 
-function makeScaffold( copies = 1 ) {
+// fixed: «исправленная» версия — анкеры больше не заходят в стену (2 столкновения устранены),
+// зато добавлена связь, пересекающая лоток (1 новое).
+function makeScaffold( copies = 1, { fixed = false } = {} ) {
 
 	const tris = [];
 	const box = ( x0, y0, z0, x1, y1, z1 ) => {
@@ -308,7 +310,8 @@ function makeScaffold( copies = 1 ) {
 	}
 
 	// Анкеры в стену (заходят на 100 мм).
-	for ( const x of [ 6000, 16000 ] ) box( x - 10, - 400 + t, 5000 - 10, x + 10, 100, 5000 + 10 );
+	for ( const x of [ 6000, 16000 ] ) box( x - 10, - 400 + t, 5000 - 10, x + 10, fixed ? - 20 : 100, 5000 + 10 );
+	if ( fixed ) box( 2250 - t, - 500, 4400, 2250 + t, - 100, 4500 );
 
 	const buf = new ArrayBuffer( 84 + tris.length * 50 );
 	const dv = new DataView( buf );
@@ -329,6 +332,7 @@ if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
 	mkdirSync( dir, { recursive: true } );
 	writeFileSync( join( dir, 'site.fbx' ), makeSite() );
 	writeFileSync( join( dir, 'scaffold.stl' ), makeScaffold() );
+	writeFileSync( join( dir, 'scaffold_v2.stl' ), makeScaffold( 1, { fixed: true } ) );
 	console.log( 'Записано в', dir );
 
 }

@@ -1,10 +1,11 @@
-// 3D-просмотр: сцена Z-вверх, навигация мышью, подсветка пары столкновения,
-// выбор объекта щелчком. Кадр перерисовывается только при изменениях.
+// 3D-просмотр: сцена Z-вверх, навигация мышью, обрезка по границам лесов,
+// подсветка пары столкновения с затенением остальной модели, выбор объекта щелчком.
+// Кадр перерисовывается только при изменениях.
 
 import {
 	WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight,
-	Mesh, MeshLambertMaterial, DoubleSide, Box3, Vector3, Raycaster, Vector2, Sphere,
-	BufferGeometry, Float32BufferAttribute, LineSegments, LineBasicMaterial, Group,
+	Mesh, MeshLambertMaterial, MeshBasicMaterial, DoubleSide, Box3, Vector3, Raycaster, Vector2, Sphere,
+	BufferGeometry, Float32BufferAttribute, LineSegments, LineBasicMaterial, Group, Plane,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { acceleratedRaycast } from 'three-mesh-bvh';
@@ -13,7 +14,9 @@ import { objectOfVertex } from './core/modelBuilder.js';
 
 Mesh.prototype.raycast = acceleratedRaycast;
 
-const COLORS = { site: 0xe53935, scaffold: 0x1e88e5 };
+export const PAIR_COLORS = { site: '#e5393a', scaffold: '#1e88e5' };
+const SCAFFOLD_COLOR = 0xf08a1c;
+const DEFAULT_DIRECTION = new Vector3( 1, - 1.2, 0.9 );
 
 export class Viewer {
 
@@ -26,7 +29,7 @@ export class Viewer {
 		container.appendChild( this.renderer.domElement );
 
 		this.scene = new Scene();
-		this.scene.background = new Color( 0xdfe5ec );
+		this.scene.background = new Color( 0xeef1f4 );
 		this.camera = new PerspectiveCamera( 50, 1, 0.05, 1e6 );
 		this.camera.up.set( 0, 0, 1 );
 		this.camera.position.set( 30, - 30, 25 );
@@ -46,8 +49,13 @@ export class Viewer {
 
 		this.materials = {
 			site: new MeshLambertMaterial( { vertexColors: true, flatShading: true, side: DoubleSide } ),
-			scaffold: new MeshLambertMaterial( { vertexColors: true, flatShading: true, side: DoubleSide } ),
+			scaffold: new MeshLambertMaterial( { color: SCAFFOLD_COLOR, flatShading: true, side: DoubleSide } ),
+			ghost: new MeshBasicMaterial( { color: 0x8793a0, transparent: true, opacity: 0.1, depthWrite: false, side: DoubleSide } ),
 		};
+
+		this.clipBox = null;
+		this.display = 'dim'; // 'normal' | 'dim' | 'pair'
+		this.hasSelection = false;
 
 		this._needsRender = true;
 		this._resize();
@@ -56,14 +64,7 @@ export class Viewer {
 		const loop = () => {
 
 			requestAnimationFrame( loop );
-			if ( this._needsRender ) {
-
-				this._needsRender = false;
-				this.sun.position.copy( this.camera.position ).add( new Vector3( 10, - 5, 20 ) );
-				this.sun.target.position.copy( this.controls.target );
-				this.renderer.render( this.scene, this.camera );
-
-			}
+			if ( this._needsRender ) this.renderNow();
 
 		};
 
@@ -77,6 +78,15 @@ export class Viewer {
 
 	}
 
+	renderNow() {
+
+		this._needsRender = false;
+		this.sun.position.copy( this.camera.position ).add( new Vector3( 10, - 5, 20 ) );
+		this.sun.target.position.copy( this.controls.target );
+		this.renderer.render( this.scene, this.camera );
+
+	}
+
 	_resize() {
 
 		const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
@@ -86,6 +96,8 @@ export class Viewer {
 		this.requestRender();
 
 	}
+
+	// ---------- модели ----------
 
 	addModel( model ) {
 
@@ -122,8 +134,7 @@ export class Viewer {
 		if ( ! e ) return;
 		e.group.matrix.copy( model.matrix );
 		e.group.matrixWorldNeedsUpdate = true;
-		e.group.visible = model.visible;
-		this.requestRender();
+		this._applyDisplay();
 
 	}
 
@@ -135,10 +146,41 @@ export class Viewer {
 
 	}
 
-	frameAll() {
+	// ---------- обрезка ----------
+
+	// box — границы в координатах сцены или null (без обрезки).
+	setClipBox( box ) {
+
+		this.clipBox = box ? box.clone() : null;
+		if ( ! box ) this.renderer.clippingPlanes = [];
+		else {
+
+			const { min, max } = box;
+			this.renderer.clippingPlanes = [
+				new Plane( new Vector3( 1, 0, 0 ), - min.x ), new Plane( new Vector3( - 1, 0, 0 ), max.x ),
+				new Plane( new Vector3( 0, 1, 0 ), - min.y ), new Plane( new Vector3( 0, - 1, 0 ), max.y ),
+				new Plane( new Vector3( 0, 0, 1 ), - min.z ), new Plane( new Vector3( 0, 0, - 1 ), max.z ),
+			];
+
+		}
+
+		this.requestRender();
+
+	}
+
+	visibleBox() {
 
 		const box = this.sceneBox();
-		if ( ! box.isEmpty() ) this.frameBox( box, new Vector3( 1, - 1.2, 0.9 ) );
+		return this.clipBox && ! box.isEmpty() ? box.intersect( this.clipBox ) : box;
+
+	}
+
+	// ---------- камера ----------
+
+	frameAll() {
+
+		const box = this.visibleBox();
+		if ( ! box.isEmpty() ) this.frameBox( box, DEFAULT_DIRECTION );
 
 	}
 
@@ -151,11 +193,20 @@ export class Viewer {
 		const dist = r / Math.sin( ( this.camera.fov * Math.PI / 180 ) / 2 ) * 1.1;
 		this.controls.target.copy( sphere.center );
 		this.camera.position.copy( sphere.center ).addScaledVector( dir, dist );
-		this.camera.near = Math.max( 0.01, dist / 1000 );
-		this.camera.far = Math.max( dist * 100, this.sceneBox().getBoundingSphere( new Sphere() ).radius * 4 );
-		this.camera.updateProjectionMatrix();
+		this._updateRange();
 		this.controls.update();
 		this.requestRender();
+
+	}
+
+	_updateRange() {
+
+		const dist = this.camera.position.distanceTo( this.controls.target );
+		const all = this.visibleBox();
+		const radius = all.isEmpty() ? 100 : all.getBoundingSphere( new Sphere() ).radius;
+		this.camera.near = Math.max( 0.01, dist / 1000 );
+		this.camera.far = Math.max( dist * 100, radius * 4 );
+		this.camera.updateProjectionMatrix();
 
 	}
 
@@ -169,7 +220,32 @@ export class Viewer {
 
 		this.camera.position.fromArray( v.position );
 		this.controls.target.fromArray( v.target );
+		this._updateRange();
 		this.controls.update();
+		this.requestRender();
+
+	}
+
+	// ---------- подсветка ----------
+
+	setDisplay( mode ) {
+
+		this.display = mode;
+		this._applyDisplay();
+
+	}
+
+	_applyDisplay() {
+
+		const mode = this.hasSelection ? this.display : 'normal';
+		for ( const { model, group, meshes } of this.models.values() ) {
+
+			group.visible = model.visible && mode !== 'pair';
+			const mat = mode === 'dim' ? this.materials.ghost : this.materials[ model.role ];
+			for ( const m of meshes ) m.material = mat;
+
+		}
+
 		this.requestRender();
 
 	}
@@ -202,27 +278,34 @@ export class Viewer {
 
 		}
 
-		this.requestRender();
+		this.hasSelection = false;
+		this._applyDisplay();
 
 	}
 
-	// Подсвечивает пару и показывает её; возвращает габарит для камеры.
-	showClash( clash, { view } = {} ) {
+	// Показывает столкновение. clash — найденная пара (с моделями) или null,
+	// если известна только точка (проект открыт, а проверка ещё не запускалась).
+	// view — сохранённый вид; keepCamera — не трогать камеру.
+	showClash( { clash, point, size = 0.5 }, { view, keepCamera } = {} ) {
 
 		this.clearHighlight();
-		this.highlight.add( this._objectMesh( clash.site, clash.siteObject, COLORS.site ) );
-		this.highlight.add( this._objectMesh( clash.scaffold, clash.scaffoldObject, COLORS.scaffold ) );
-		const size = Math.max( 0.3, clash.box.getSize( new Vector3() ).length() );
-		this.highlight.add( this._marker( clash.point, size * 0.6 ) );
-		if ( view ) this.setView( view );
-		else {
+		if ( clash ) {
 
-			const box = new Box3().setFromCenterAndSize( clash.point, new Vector3( 1, 1, 1 ).multiplyScalar( Math.max( 2.5, size * 3 ) ) );
-			this.frameBox( box, new Vector3( 1, - 1.2, 0.9 ) );
+			this.highlight.add( this._objectMesh( clash.site, clash.siteObject, PAIR_COLORS.site ) );
+			this.highlight.add( this._objectMesh( clash.scaffold, clash.scaffoldObject, PAIR_COLORS.scaffold ) );
 
 		}
 
-		this.requestRender();
+		this.highlight.add( this._marker( point, Math.max( 0.2, size * 0.6 ) ) );
+		this.hasSelection = !! clash;
+		this._applyDisplay();
+		if ( view ) this.setView( view );
+		else if ( ! keepCamera ) {
+
+			const box = new Box3().setFromCenterAndSize( point, new Vector3( 1, 1, 1 ).multiplyScalar( Math.max( 2.5, size * 3 ) ) );
+			this.frameBox( box, DEFAULT_DIRECTION );
+
+		}
 
 	}
 
@@ -233,12 +316,27 @@ export class Viewer {
 			p.x - s, p.y, p.z, p.x + s, p.y, p.z,
 			p.x, p.y - s, p.z, p.x, p.y + s, p.z,
 			p.x, p.y, p.z - s, p.x, p.y, p.z + s ], 3 ) );
-		const line = new LineSegments( g, new LineBasicMaterial( { color: 0xd500f9, depthTest: false } ) );
+		const line = new LineSegments( g, new LineBasicMaterial( { color: 0xd500f9, depthTest: false, clippingPlanes: [] } ) );
 		line.renderOrder = 10;
 		line.raycast = () => {};
 		return line;
 
 	}
+
+	// Снимок текущего вида: JPEG заданной ширины (для отчёта).
+	capture( width = 800 ) {
+
+		this.renderNow();
+		const src = this.renderer.domElement;
+		const canvas = document.createElement( 'canvas' );
+		canvas.width = width;
+		canvas.height = Math.round( width * src.height / src.width );
+		canvas.getContext( '2d' ).drawImage( src, 0, 0, canvas.width, canvas.height );
+		return canvas.toDataURL( 'image/jpeg', 0.82 );
+
+	}
+
+	// ---------- выбор объекта ----------
 
 	_setupPicking() {
 
@@ -277,10 +375,23 @@ export class Viewer {
 		const ray = new Raycaster();
 		ray.setFromCamera( ndc, this.camera );
 		ray.firstHitOnly = true;
-		const meshes = [];
-		for ( const { model, meshes: ms } of this.models.values() ) {
+		if ( this.clipBox ) {
 
-			if ( ! model.visible ) continue;
+			// Обрезанная часть модели не должна ловить щелчки: луч начинается на входе в область.
+			if ( ! this.clipBox.containsPoint( ray.ray.origin ) ) {
+
+				const entry = ray.ray.intersectBox( this.clipBox, new Vector3() );
+				if ( ! entry ) return null;
+				ray.ray.origin.copy( entry ).addScaledVector( ray.ray.direction, 1e-4 );
+
+			}
+
+		}
+
+		const meshes = [];
+		for ( const { model, group, meshes: ms } of this.models.values() ) {
+
+			if ( ! model.visible || ! group.visible ) continue;
 			for ( const m of ms ) {
 
 				ensureBvh( model.chunks[ m.userData.chunk ] );
@@ -293,6 +404,7 @@ export class Viewer {
 		const hits = ray.intersectObjects( meshes, false );
 		if ( ! hits.length ) return null;
 		const h = hits[ 0 ];
+		if ( this.clipBox && ! this.clipBox.clone().expandByScalar( 1e-3 ).containsPoint( h.point ) ) return null;
 		const { model, chunk } = h.object.userData;
 		const c = model.chunks[ chunk ];
 		const v = c.geometry.index.array[ h.faceIndex * 3 ];

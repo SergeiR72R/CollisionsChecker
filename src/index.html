@@ -8,59 +8,103 @@
 </head>
 <body>
 <header>
-	<h1>Проверка столкновений лесов</h1>
+	<div class="brand"><span class="b1">проверка</span><span class="b2">лесов</span></div>
+	<input id="inTitle" class="title" type="text" placeholder="Название проекта" aria-label="Название проекта">
 	<div class="spacer"></div>
-	<button id="btnFrame" title="Показать всю модель">Показать всё</button>
+	<input id="inUser" class="user" type="text" placeholder="Ваше имя" title="Подписывается под изменениями статусов и в отчёте" aria-label="Ваше имя">
+	<label class="btn">Открыть проект…<input id="inProject" type="file" multiple accept=".json,.fbx,.stl,.obj,.glb,.gltf"></label>
+	<button id="btnSave" title="Ctrl+S">Сохранить проект</button>
+	<div class="menu">
+		<button id="btnReport">Отчёт ▾</button>
+		<div id="reportMenu" class="pop hidden">
+			<button id="btnReportHtml">Отчёт со снимками (HTML, печать в PDF)</button>
+			<button id="btnReportCsv">Таблица для Excel (CSV)</button>
+		</div>
+	</div>
 	<button id="btnHelp">Справка</button>
 </header>
 <div class="layout">
 	<aside>
-		<section>
-			<h2>Модели</h2>
+		<details id="secModels" class="sec" open>
+			<summary><h2>Модели</h2><span id="modelsSummary" class="sum"></span></summary>
 			<div class="row">
-				<label class="btn primary">Добавить площадку…<input id="inSite" type="file" multiple accept=".fbx,.obj,.glb,.gltf,.stl"></label>
-				<label class="btn primary">Добавить леса…<input id="inScaffold" type="file" multiple accept=".stl,.fbx,.obj,.glb,.gltf"></label>
+				<label class="btn primary">+ Площадка<input id="inSite" type="file" multiple accept=".fbx,.obj,.glb,.gltf,.stl"></label>
+				<label class="btn primary">+ Леса<input id="inScaffold" type="file" multiple accept=".stl,.fbx,.obj,.glb,.gltf"></label>
 			</div>
-			<p class="hint">Площадка: FBX из Navisworks (можно несколько зон). Леса: STL из AutoCAD (STLOUT) или FBX.</p>
+			<p class="hint">Площадка — FBX из Navisworks, леса — FBX из Navisworks или STL из AutoCAD.</p>
+			<div id="pending"></div>
 			<div id="modelList"></div>
-		</section>
-		<section>
+		</details>
+		<section class="sec">
 			<h2>Проверка</h2>
 			<div class="row">
-				<label>Допуск, мм <input id="inTol" type="number" min="0" step="1" value="3"></label>
+				<label>Допуск, мм <input id="inTol" type="number" min="0" step="1" value="3" title="Пересечения мельче допуска считаются касанием и скрываются"></label>
 				<button id="btnRun" class="primary" disabled>Найти столкновения</button>
 			</div>
-			<p class="hint">Пересечения глубиной меньше допуска считаются касанием и не показываются (опора стоит на плите, настил прилегает к стене).</p>
 			<div id="runInfo" class="info"></div>
 		</section>
-		<section class="grow">
+		<section class="sec grow">
 			<h2>Столкновения <span id="clashCount" class="badge"></span></h2>
-			<div id="clashList" class="list"></div>
+			<div id="progressLine" class="progressline hidden"><div id="progressFill"></div></div>
+			<div id="chips" class="chips"></div>
+			<div class="row tools">
+				<input id="inSearch" type="text" placeholder="Поиск по имени, № или комментарию">
+				<select id="selGroup" title="Группировка">
+					<option value="none">Без групп</option>
+					<option value="site">По объекту площадки</option>
+					<option value="scaffold">По элементу лесов</option>
+				</select>
+				<select id="selSort" title="Сортировка">
+					<option value="depth">По глубине</option>
+					<option value="id">По номеру</option>
+				</select>
+			</div>
+			<div id="clashList" class="list" tabindex="0"></div>
 		</section>
 	</aside>
 	<main>
 		<div id="viewport"></div>
+		<div class="toolbar">
+			<div class="seg" id="segDisplay" title="Что показывать при выбранном столкновении (клавиша D)">
+				<button data-mode="normal">Вся модель</button>
+				<button data-mode="dim">Затенить</button>
+				<button data-mode="pair">Только пара</button>
+			</div>
+			<label class="tool" title="Скрыть всё, что дальше заданного запаса от лесов"><input id="chkClip" type="checkbox" checked> Обрезка по лесам</label>
+			<label class="tool">запас, м <input id="inMargin" type="number" min="0" step="1" value="5"></label>
+			<button id="btnFrame" title="Клавиша F">Показать всё</button>
+		</div>
 		<div id="details" class="details hidden"></div>
-		<div id="statusbar">Загрузите модели площадки и лесов.</div>
+		<div id="statusbar"></div>
 	</main>
 </div>
 <div id="progress" class="overlay hidden"><div class="box"><div id="progressText">Загрузка…</div><div class="bar"><div id="progressBar"></div></div></div></div>
 <div id="help" class="overlay hidden"><div class="box help">
 	<h2>Справка</h2>
-	<h3>Навигация</h3>
-	<ul>
-		<li>Левая кнопка мыши — вращение, правая — сдвиг, колесо — приближение к курсору.</li>
-		<li>Двойной щелчок по модели — сделать точку центром вращения.</li>
-		<li>Щелчок по объекту — его имя и координаты внизу экрана.</li>
-	</ul>
 	<h3>Порядок работы</h3>
 	<ol>
-		<li>Добавьте модель площадки (FBX из Navisworks; большую площадку — по зонам).</li>
-		<li>Добавьте леса (STL из AutoCAD или FBX) и проверьте единицы.</li>
-		<li>Если леса начерчены не в координатах площадки — задайте точку вставки и поворот.</li>
-		<li>Нажмите «Найти столкновения» и выбирайте их в списке.</li>
+		<li>Добавьте площадку и леса. Область вокруг лесов обрезается автоматически.</li>
+		<li>Нажмите «Найти столкновения» и идите по списку, отмечая статусы.</li>
+		<li>Сохраните проект и положите его рядом с моделями — коллега откроет его и увидит ваши отметки.</li>
+		<li>После исправления лесов загрузите новую модель вместо старой и повторите проверку: исчезнувшие столкновения станут «Устранено», новые будут помечены.</li>
 	</ol>
-	<p>Модели обрабатываются только на этом компьютере и никуда не отправляются.</p>
+	<h3>Мышь</h3>
+	<ul>
+		<li>Левая кнопка — вращение, правая — сдвиг, колесо — приближение к курсору.</li>
+		<li>Двойной щелчок — центр вращения. Щелчок по объекту — его имя и координаты.</li>
+	</ul>
+	<h3>Клавиши</h3>
+	<table class="keys">
+		<tr><td><kbd>↓</kbd> <kbd>↑</kbd></td><td>следующее и предыдущее столкновение</td></tr>
+		<tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>статус: новое, в работе, исправлено, допустимо</td></tr>
+		<tr><td><kbd>Пробел</kbd></td><td>отметить «Исправлено» и перейти к следующему</td></tr>
+		<tr><td><kbd>D</kbd></td><td>вся модель → затенить → только пара</td></tr>
+		<tr><td><kbd>V</kbd></td><td>запомнить текущий вид для столкновения</td></tr>
+		<tr><td><kbd>F</kbd></td><td>вернуть камеру к столкновению (или показать всё)</td></tr>
+		<tr><td><kbd>Esc</kbd></td><td>снять выбор</td></tr>
+		<tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>сохранить проект</td></tr>
+	</table>
+	<p class="hint">Модели обрабатываются только на этом компьютере и никуда не отправляются. В файл проекта модели не входят — только список файлов, размещение, статусы, комментарии и виды.</p>
 	<button id="btnHelpClose" class="primary">Закрыть</button>
 </div></div>
 <script>/*SCRIPT*/</script>

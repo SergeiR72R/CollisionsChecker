@@ -156,3 +156,93 @@ export function objectGeometry( model, objectId ) {
 	return g;
 
 }
+
+// Габариты всех объектов модели в локальных координатах (min xyz, max xyz), с запоминанием.
+export function objectBoxesLocal( model ) {
+
+	if ( model._boxes ) return model._boxes;
+	const o = model.objects;
+	const out = new Float32Array( o.count * 6 );
+	for ( let id = 0; id < o.count; id ++ ) {
+
+		const pos = model.chunks[ o.chunk[ id ] ].geometry.attributes.position.array;
+		let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = - Infinity, y1 = - Infinity, z1 = - Infinity;
+		const v1 = o.vStart[ id ] + o.vCount[ id ];
+		for ( let v = o.vStart[ id ]; v < v1; v ++ ) {
+
+			const x = pos[ v * 3 ], y = pos[ v * 3 + 1 ], z = pos[ v * 3 + 2 ];
+			if ( x < x0 ) x0 = x; if ( x > x1 ) x1 = x;
+			if ( y < y0 ) y0 = y; if ( y > y1 ) y1 = y;
+			if ( z < z0 ) z0 = z; if ( z > z1 ) z1 = z;
+
+		}
+
+		out.set( [ x0, y0, z0, x1, y1, z1 ], id * 6 );
+
+	}
+
+	model._boxes = out;
+	return out;
+
+}
+
+// Границы «основной группы» объектов модели в координатах сцены.
+// Отдельные объекты, лежащие далеко в стороне (мусор в чертеже, забытые блоки),
+// не должны растягивать область обрезки на сотни метров.
+export function mainGroupBox( model ) {
+
+	const boxes = objectBoxesLocal( model );
+	const n = model.objects.count;
+	const full = modelBox( model );
+	const result = { full, main: full.clone(), outliers: 0, distance: 0 };
+	if ( n < 20 ) return result;
+	const b = new Box3();
+	const centers = [ new Float64Array( n ), new Float64Array( n ), new Float64Array( n ) ];
+	const sceneBoxes = new Array( n );
+	const c = new Vector3();
+	for ( let id = 0; id < n; id ++ ) {
+
+		b.min.set( boxes[ id * 6 ], boxes[ id * 6 + 1 ], boxes[ id * 6 + 2 ] );
+		b.max.set( boxes[ id * 6 + 3 ], boxes[ id * 6 + 4 ], boxes[ id * 6 + 5 ] );
+		b.applyMatrix4( model.matrix );
+		sceneBoxes[ id ] = b.clone();
+		b.getCenter( c );
+		centers[ 0 ][ id ] = c.x; centers[ 1 ][ id ] = c.y; centers[ 2 ][ id ] = c.z;
+
+	}
+
+	const lo = [ 0, 0, 0 ], hi = [ 0, 0, 0 ];
+	for ( let k = 0; k < 3; k ++ ) {
+
+		const sorted = centers[ k ].slice().sort();
+		const p2 = sorted[ Math.ceil( ( n - 1 ) * 0.02 ) ], p98 = sorted[ Math.floor( ( n - 1 ) * 0.98 ) ];
+		const pad = Math.max( 10, p98 - p2 );
+		lo[ k ] = p2 - pad; hi[ k ] = p98 + pad;
+
+	}
+
+	const main = new Box3();
+	let outliers = 0, distance = 0;
+	for ( let id = 0; id < n; id ++ ) {
+
+		let out = 0;
+		for ( let k = 0; k < 3; k ++ ) {
+
+			const v = centers[ k ][ id ];
+			if ( v < lo[ k ] ) out = Math.max( out, lo[ k ] - v ); else if ( v > hi[ k ] ) out = Math.max( out, v - hi[ k ] );
+
+		}
+
+		if ( out > 0 ) {
+
+			outliers ++;
+			distance = Math.max( distance, out );
+
+		} else main.union( sceneBoxes[ id ] );
+
+	}
+
+	if ( outliers > 0 && ! main.isEmpty() ) Object.assign( result, { main, outliers, distance } );
+	return result;
+
+}
