@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка столкновений лесов</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+	<h1>Проверка столкновений лесов</h1>
+	<div class="spacer"></div>
+	<button id="btnFrame" title="Показать всю модель">Показать всё</button>
+	<button id="btnHelp">Справка</button>
+</header>
+<div class="layout">
+	<aside>
+		<section>
+			<h2>Модели</h2>
+			<div class="row">
+				<label class="btn primary">Добавить площадку…<input id="inSite" type="file" multiple accept=".fbx,.obj,.glb,.gltf,.stl"></label>
+				<label class="btn primary">Добавить леса…<input id="inScaffold" type="file" multiple accept=".stl,.fbx,.obj,.glb,.gltf"></label>
+			</div>
+			<p class="hint">Площадка: FBX из Navisworks (можно несколько зон). Леса: STL из AutoCAD (STLOUT) или FBX.</p>
+			<div id="modelList"></div>
+		</section>
+		<section>
+			<h2>Проверка</h2>
+			<div class="row">
+				<label>Допуск, мм <input id="inTol" type="number" min="0" step="1" value="3"></label>
+				<button id="btnRun" class="primary" disabled>Найти столкновения</button>
+			</div>
+			<p class="hint">Пересечения глубиной меньше допуска считаются касанием и не показываются (опора стоит на плите, настил прилегает к стене).</p>
+			<div id="runInfo" class="info"></div>
+		</section>
+		<section class="grow">
+			<h2>Столкновения <span id="clashCount" class="badge"></span></h2>
+			<div id="clashList" class="list"></div>
+		</section>
+	</aside>
+	<main>
+		<div id="viewport"></div>
+		<div id="details" class="details hidden"></div>
+		<div id="statusbar">Загрузите модели площадки и лесов.</div>
+	</main>
+</div>
+<div id="progress" class="overlay hidden"><div class="box"><div id="progressText">Загрузка…</div><div class="bar"><div id="progressBar"></div></div></div></div>
+<div id="help" class="overlay hidden"><div class="box help">
+	<h2>Справка</h2>
+	<h3>Навигация</h3>
+	<ul>
+		<li>Левая кнопка мыши — вращение, правая — сдвиг, колесо — приближение к курсору.</li>
+		<li>Двойной щелчок по модели — сделать точку центром вращения.</li>
+		<li>Щелчок по объекту — его имя и координаты внизу экрана.</li>
+	</ul>
+	<h3>Порядок работы</h3>
+	<ol>
+		<li>Добавьте модель площадки (FBX из Navisworks; большую площадку — по зонам).</li>
+		<li>Добавьте леса (STL из AutoCAD или FBX) и проверьте единицы.</li>
+		<li>Если леса начерчены не в координатах площадки — задайте точку вставки и поворот.</li>
+		<li>Нажмите «Найти столкновения» и выбирайте их в списке.</li>
+	</ol>
+	<p>Модели обрабатываются только на этом компьютере и никуда не отправляются.</p>
+	<button id="btnHelpClose" class="primary">Закрыть</button>
+</div></div>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
