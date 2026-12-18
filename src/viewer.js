@@ -337,7 +337,7 @@ export class Viewer {
 	}
 
 	// Снимок текущего вида: JPEG заданной ширины (для отчёта).
-	capture( width = 800 ) {
+	capture( width = 720, quality = 0.75 ) {
 
 		this.renderNow();
 		const src = this.renderer.domElement;
@@ -345,7 +345,7 @@ export class Viewer {
 		canvas.width = width;
 		canvas.height = Math.round( width * src.height / src.width );
 		canvas.getContext( '2d' ).drawImage( src, 0, 0, canvas.width, canvas.height );
-		return canvas.toDataURL( 'image/jpeg', 0.82 );
+		return canvas.toDataURL( 'image/jpeg', quality );
 
 	}
 

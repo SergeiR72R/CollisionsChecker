@@ -107,9 +107,15 @@ nicht über Namen – eine neue Nummerierung beim Export stört daher nicht.
 ### Berichte
 
 - „Bericht mit Bildern“ – HTML-Seite mit einem Bild je Kollision aus der aktuellen
-  Liste (bis 300 Bilder). Für PDF: im Browser öffnen → „Drucken“ → „Als PDF speichern“.
+  Liste. Für PDF: im Browser öffnen → „Drucken“ → „Als PDF speichern“. Bei mehr als
+  1.000 Kollisionen dauert die Erstellung einige Minuten (Restzeit wird angezeigt,
+  „Abbrechen“ stoppt sie); die Datei wird dann rund 40 MB groß.
 - „Tabelle für Excel“ – CSV.
 
+Vor dem Erstellen fragt das Programm nach Projektname und Gerüstbezeichnung. Vorgeschlagen
+werden die Namen der Modelle (bei FBX aus Navisworks der ursprüngliche Dateiname, z. B.
+„Eli Lilly“), sie lassen sich anpassen oder bestätigen; beide
+erscheinen im Kopf des Berichts und im Dateinamen und werden im Projekt gespeichert.
 Der Bericht enthält, was gerade in der Liste steht (inklusive Filter).
 
 ## Unterstützte Formate

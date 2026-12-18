@@ -173,12 +173,27 @@ assert.equal( project.models[ 1 ].placement.x, SITE_ORIGIN[ 0 ] );
 assert.equal( project.settings.scaffoldColor, '#336699' );
 assert.equal( project.settings.siteColor, '' );
 await page.click( '#btnReport' );
-const reportPath = await save( page, () => page.click( '#btnReportHtml' ), 'report.html' );
+await page.click( '#btnReportHtml' );
+assert.equal( await page.inputValue( '#inRepTitle' ), 'Gebäude 1, Achse A' ); // введённое пользователем не заменяется
+assert.equal( await page.inputValue( '#inRepScaffold' ), 'scaffold' ); // у STL нет дерева — имя файла
+await page.click( '#btnRepCancel' );
+const typed = await page.inputValue( '#inTitle' );
+await page.fill( '#inTitle', '' );
+await page.dispatchEvent( '#inTitle', 'input' );
+await page.click( '#btnReport' );
+await page.click( '#btnReportHtml' );
+assert.equal( await page.inputValue( '#inRepTitle' ), 'Werk' ); // корень дерева объектов площадки
+await page.fill( '#inRepTitle', typed );
+await page.fill( '#inRepScaffold', 'Fassadengerüst Achse A' );
+const reportPath = await save( page, () => page.click( '#btnRepGo' ), 'report.html' );
 const report = readFileSync( reportPath, 'utf8' );
 assert.equal( ( report.match( /<img src="data:image\/jpeg/g ) || [] ).length, EXPECTED_CLASHES );
 assert.ok( report.includes( 'Riegel um 150 mm anheben' ) );
+assert.ok( report.includes( 'Gerüst: Fassadengerüst Achse A' ) && report.includes( '<h1>Gebäude 1, Achse A</h1>' ) );
 await page.click( '#btnReport' );
-const csv = readFileSync( await save( page, () => page.click( '#btnReportCsv' ), 'report.csv' ), 'utf8' );
+await page.click( '#btnReportCsv' );
+assert.equal( await page.inputValue( '#inRepScaffold' ), 'Fassadengerüst Achse A' ); // запомнилось
+const csv = readFileSync( await save( page, () => page.click( '#btnRepGo' ), 'report.csv' ), 'utf8' );
 assert.equal( csv.trim().split( '\r\n' ).length, EXPECTED_CLASHES + 1 );
 if ( shots ) {
 

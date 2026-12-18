@@ -90,7 +90,15 @@
 		<div id="statusbar"></div>
 	</main>
 </div>
-<div id="progress" class="overlay hidden"><div class="box"><div id="progressText">Wird geladen …</div><div class="bar"><div id="progressBar"></div></div></div></div>
+<div id="progress" class="overlay hidden"><div class="box"><div id="progressText">Wird geladen …</div><div class="bar"><div id="progressBar"></div></div><button id="btnCancel" class="hidden">Abbrechen</button></div></div>
+<div id="reportDialog" class="overlay hidden"><form id="reportForm" class="box form">
+	<h2>Bericht</h2>
+	<label>Projektname<input id="inRepTitle" type="text" placeholder="z. B. Eli Lilly, Gebäude PAR"></label>
+	<label>Gerüstbezeichnung<input id="inRepScaffold" type="text" placeholder="z. B. Fassadengerüst Achse A–F"></label>
+	<p class="hint">Vorgeschlagen aus den Modellnamen – bitte prüfen und bei Bedarf anpassen.</p>
+	<p id="repCount" class="hint"></p>
+	<div class="row"><button id="btnRepGo" class="primary" type="submit">Bericht erstellen</button><button id="btnRepCancel" type="button">Abbrechen</button></div>
+</form></div>
 <div id="help" class="overlay hidden"><div class="box help">
 	<h2>Hilfe</h2>
 	<h3>Ablauf</h3>

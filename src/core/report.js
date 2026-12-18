@@ -11,13 +11,15 @@ const STATUS_COLORS = { new: '#d64545', active: '#ef7c00', fixed: '#81b71a', ok:
 const DEFAULT_TITLE = 'Kollisionsbericht Gerüst';
 
 // rows: [{ rec, image }] — image может отсутствовать. logo — data URI логотипа или пусто.
-export function buildHtmlReport( { title, user, models, rows, total, imagesLimit, logo } ) {
+// Возвращает массив кусков HTML: при тысяче снимков одна склеенная строка
+// заняла бы лишнюю сотню мегабайт, а Blob из кусков собирается без копирования.
+export function buildHtmlReport( { title, scaffoldName, user, models, rows, total, logo } ) {
 
 	const counts = {};
 	for ( const { rec } of rows ) counts[ rec.status ] = ( counts[ rec.status ] || 0 ) + 1;
 	const summary = Object.entries( counts ).map( ( [ s, n ] ) => `<span class="chip" style="--c:${STATUS_COLORS[ s ]}">${esc( statusLabel( s ) )}: ${n}</span>` ).join( ' ' );
 	const modelRows = models.map( ( m ) => `<tr><th>${m.role === 'site' ? 'Bestandsmodell' : 'Gerüstmodell'}</th><td>${esc( m.name )}</td></tr>` ).join( '' );
-	const cards = rows.map( ( { rec, image } ) => `
+	const card = ( { rec, image } ) => `
 <section class="card">
 	<div class="head"><span class="num">Nr. ${rec.id}</span><span class="chip" style="--c:${STATUS_COLORS[ rec.status ]}">${esc( statusLabel( rec.status ) )}</span><span class="depth">${rec.depth ? `Eindringtiefe ≈ ${Math.round( rec.depth * 1000 )} mm` : ''}</span></div>
 	<div class="body">
@@ -30,16 +32,17 @@ export function buildHtmlReport( { title, user, models, rows, total, imagesLimit
 			${rec.by || rec.updated !== rec.created ? `<tr><th>Geändert</th><td>${esc( rec.by )} ${esc( date( rec.updated ) )}</td></tr>` : ''}
 		</table>
 	</div>
-</section>` ).join( '' );
+</section>`;
 
-	return `<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>${esc( title || DEFAULT_TITLE )}</title>
+	const head = `<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>${esc( [ title || DEFAULT_TITLE, scaffoldName ].filter( Boolean ).join( ' – ' ) )}</title>
 <style>
 body{font:13px/1.45 "Segoe UI",system-ui,sans-serif;color:#1c2b39;margin:0;background:#f5f5f5}
 .page{max-width:1000px;margin:0 auto;padding:24px;background:#fff}
 .top{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:6px}
 .top img{height:42px}
 h1{font-size:22px;color:#035081;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px;border-left:6px solid #9dc43b;padding-left:12px}
+.sub{font-size:16px;font-weight:600;color:#1c2b39;margin:2px 0 4px 18px}
 .meta{color:#6d6d6d;margin:0 0 16px 18px}
 table{border-collapse:collapse;width:100%}
 th{text-align:left;color:#6d6d6d;font-weight:400;width:150px;vertical-align:top;padding:3px 10px 3px 0}
@@ -52,17 +55,16 @@ td{padding:3px 0;word-break:break-word;vertical-align:top}
 .body{display:flex;gap:14px;padding:12px}
 .body table{flex:1;align-self:flex-start}
 .body img{width:48%;border-radius:4px;border:1px solid #dfdfdf;align-self:flex-start}
-.note{color:#a35a00}
 @media print{body{background:#fff}.page{padding:0}}
 </style></head><body><div class="page">
 <div class="top"><div><h1>${esc( title || DEFAULT_TITLE )}</h1>
+${scaffoldName ? `<p class="sub">Gerüst: ${esc( scaffoldName )}</p>` : ''}
 <p class="meta">Erstellt am ${esc( date( new Date().toISOString() ) )}${user ? ` · ${esc( user )}` : ''}</p></div>
 ${logo ? `<img src="${logo}" alt="promaintain">` : ''}</div>
 <table style="margin-bottom:10px">${modelRows}</table>
 <p>Kollisionen im Bericht: <b>${rows.length}</b>${total !== rows.length ? ` von ${total} (aktueller Filter)` : ''}. ${summary}</p>
-${imagesLimit && rows.length > imagesLimit ? `<p class="note">Bilder wurden für die ersten ${imagesLimit} Kollisionen erstellt. Für Bilder der übrigen den Filter eingrenzen und den Bericht erneut erstellen.</p>` : ''}
-${cards}
-</div></body></html>`;
+`;
+	return [ head, ...rows.map( card ), '\n</div></body></html>' ];
 
 }
 

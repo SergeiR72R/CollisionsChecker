@@ -18,7 +18,6 @@ const fmtSize = ( b ) => b > 1e9 ? `${( b / 1e9 ).toLocaleString( 'de-DE', { max
 const fmtDate = ( iso ) => iso ? new Date( iso ).toLocaleString( 'de-DE', { dateStyle: 'short', timeStyle: 'short' } ) : '';
 const tick = () => new Promise( ( r ) => setTimeout( r, 0 ) );
 const MAX_RENDER = 2000;
-const REPORT_IMAGES = 300;
 const DISPLAY_MODES = [ 'normal', 'dim', 'pair' ];
 
 const state = {
@@ -34,7 +33,7 @@ const state = {
 	stale: false,
 	selected: null,
 	visible: [], // записи в порядке списка
-	settings: { showTouches: false, siteColor: '', scaffoldColor: '', clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
+	settings: { scaffoldName: '', showTouches: false, siteColor: '', scaffoldColor: '', clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
 	filters: { statuses: new Set( [ 'new', 'active', 'fixed', 'ok' ] ), text: '' },
 	collapsed: new Set(),
 	pending: null, // модели, которых ждёт открытый проект
@@ -54,9 +53,10 @@ try {
 
 // ---------- мелочи ----------
 
-function progress( show, text, frac ) {
+function progress( show, text, frac, cancellable = false ) {
 
 	$( 'progress' ).classList.toggle( 'hidden', ! show );
+	$( 'btnCancel' ).classList.toggle( 'hidden', ! show || ! cancellable );
 	if ( text ) $( 'progressText' ).textContent = text;
 	if ( frac !== undefined ) $( 'progressBar' ).style.width = `${Math.round( frac * 100 )}%`;
 
@@ -80,7 +80,7 @@ const shortName = ( path ) => String( path || '' ).split( ' / ' ).slice( - 2 ).j
 
 function download( content, name, type ) {
 
-	const url = URL.createObjectURL( new Blob( [ content ], { type } ) );
+	const url = URL.createObjectURL( new Blob( Array.isArray( content ) ? content : [ content ], { type } ) );
 	const a = document.createElement( 'a' );
 	a.href = url;
 	a.download = name;
@@ -91,7 +91,9 @@ function download( content, name, type ) {
 
 }
 
-const fileBase = () => ( state.title.trim() || 'Kollisionsprüfung Gerüst' ).replace( /[\\/:*?"<>|]+/g, '_' );
+const safeName = ( s ) => s.replace( /[\\/:*?"<>|]+/g, '_' );
+const fileBase = () => safeName( state.title.trim() || 'Kollisionsprüfung Gerüst' );
+const reportBase = () => safeName( [ state.title.trim() || 'Kollisionsprüfung Gerüst', state.settings.scaffoldName.trim() ].filter( Boolean ).join( ' – ' ) );
 
 // ---------- загрузка моделей ----------
 
@@ -831,30 +833,44 @@ async function makeHtmlReport() {
 	const before = { selected: state.selected, view: viewer.getView() };
 	const canShoot = state.models.length > 0;
 	const rows = [];
-	progress( true, 'Bericht: Bilder …', 0 );
-	for ( let i = 0; i < list.length; i ++ ) {
+	const t0 = performance.now();
+	state.cancel = false;
+	progress( true, 'Bericht: Bilder …', 0, true );
+	try {
 
-		let image = null;
-		if ( canShoot && i < REPORT_IMAGES ) {
+		for ( let i = 0; i < list.length; i ++ ) {
 
-			selectRecord( list[ i ] );
-			image = viewer.capture( 800 );
-			progress( true, `Bericht: Bild ${i + 1} von ${Math.min( list.length, REPORT_IMAGES )}`, ( i + 1 ) / Math.min( list.length, REPORT_IMAGES ) );
-			await tick();
+			if ( state.cancel ) return;
+			let image = null;
+			if ( canShoot ) {
+
+				selectRecord( list[ i ] );
+				image = viewer.capture();
+				const left = ( performance.now() - t0 ) / ( i + 1 ) * ( list.length - i - 1 ) / 1000;
+				progress( true, `Bericht: Bild ${fmtInt( i + 1 )} von ${fmtInt( list.length )}${i > 4 && left > 5 ? ` · noch etwa ${left > 90 ? `${Math.ceil( left / 60 )} min` : `${Math.ceil( left )} s`}` : ''}`, ( i + 1 ) / list.length, true );
+				await tick();
+
+			}
+
+			rows.push( { rec: list[ i ], image } );
 
 		}
 
-		rows.push( { rec: list[ i ], image } );
+		progress( true, 'Bericht wird gespeichert …', 1, false );
+		await tick();
+		const total = state.records.filter( ( r ) => passesBase( r, '' ) ).length;
+		const logo = document.getElementById( 'logo' )?.src || '';
+		download( buildHtmlReport( { title: state.title, scaffoldName: state.settings.scaffoldName.trim(), user: state.user, models: state.models, rows, total, logo } ), `${reportBase()} – Bericht.html`, 'text/html' );
+		status( `Bericht mit ${fmtInt( rows.length )} Kollisionen im Download-Ordner gespeichert. Im Browser öffnen; für PDF „Drucken“ → „Als PDF speichern“.` );
+
+	} finally {
+
+		if ( before.selected ) selectRecord( before.selected, { keepCamera: true } ); else deselect();
+		viewer.setView( before.view );
+		progress( false );
+		if ( state.cancel ) status( 'Bericht abgebrochen.' );
 
 	}
-
-	if ( before.selected ) selectRecord( before.selected, { keepCamera: true } ); else deselect();
-	viewer.setView( before.view );
-	progress( false );
-	const total = state.records.filter( ( r ) => passesBase( r, '' ) ).length;
-	const logo = document.getElementById( 'logo' )?.src || '';
-	download( buildHtmlReport( { title: state.title, user: state.user, models: state.models, rows, total, imagesLimit: canShoot ? REPORT_IMAGES : 0, logo } ), `${fileBase()} – Bericht.html`, 'text/html' );
-	status( 'Bericht im Download-Ordner gespeichert. Im Browser öffnen; für PDF „Drucken“ → „Als PDF speichern“.' );
 
 }
 
@@ -867,7 +883,7 @@ function makeCsv() {
 
 	}
 
-	download( buildCsv( state.visible ), `${fileBase()} – Kollisionen.csv`, 'text/csv' );
+	download( buildCsv( state.visible ), `${reportBase()} – Kollisionen.csv`, 'text/csv' );
 	status( 'Tabelle im Download-Ordner gespeichert.' );
 
 }
@@ -929,8 +945,71 @@ $( 'btnReport' ).addEventListener( 'click', ( e ) => {
 
 } );
 document.addEventListener( 'click', () => $( 'reportMenu' ).classList.add( 'hidden' ) );
-$( 'btnReportHtml' ).addEventListener( 'click', makeHtmlReport );
-$( 'btnReportCsv' ).addEventListener( 'click', makeCsv );
+// Название модели: общий корень дерева объектов (в FBX из Navisworks это имя
+// исходного файла — «Eli Lilly.nwd», «18_007.nwc»), иначе имя загруженного файла.
+// Несколько моделей одной роли перечисляются через запятую.
+function modelTitle( role ) {
+
+	const strip = ( s ) => s.replace( /\.(nwd|nwf|nwc|rvt|dwg|ifc|fbx|stl|obj|glb|gltf)$/i, '' ).trim();
+	const titles = state.models.filter( ( m ) => m.role === role ).map( ( m ) => {
+
+		const names = m.objects.names;
+		const root = names[ 0 ]?.includes( ' / ' ) ? names[ 0 ].split( ' / ' )[ 0 ] : '';
+		const step = Math.max( 1, Math.floor( names.length / 2000 ) );
+		let common = !! root;
+		for ( let i = 0; common && i < names.length; i += step ) common = names[ i ].startsWith( root + ' / ' );
+		return strip( common ? root : m.name ) || strip( m.name );
+
+	} );
+	return [ ...new Set( titles ) ].join( ', ' );
+
+}
+
+// Перед отчётом — окно с названием проекта и лесов.
+let reportKind = 'html';
+function openReportDialog( kind ) {
+
+	if ( ! state.visible.length ) {
+
+		alert( 'Die Liste enthält keine Kollisionen. Bitte den Filter prüfen.' );
+		return;
+
+	}
+
+	reportKind = kind;
+	// По умолчанию — названия моделей; уже введённые пользователем названия не трогаем.
+	$( 'inRepTitle' ).value = state.title || modelTitle( 'site' );
+	$( 'inRepScaffold' ).value = state.settings.scaffoldName || modelTitle( 'scaffold' );
+	$( 'repCount' ).textContent = kind === 'html'
+		? `${fmtInt( state.visible.length )} ${state.visible.length === 1 ? 'Kollision' : 'Kollisionen'} aus der aktuellen Liste, je mit Bild.`
+		: `${fmtInt( state.visible.length )} ${state.visible.length === 1 ? 'Kollision' : 'Kollisionen'} aus der aktuellen Liste als Tabelle.`;
+	$( 'btnRepGo' ).textContent = kind === 'html' ? 'Bericht erstellen' : 'Tabelle erstellen';
+	$( 'reportDialog' ).classList.remove( 'hidden' );
+	$( 'inRepTitle' ).focus();
+
+}
+
+$( 'btnReportHtml' ).addEventListener( 'click', () => openReportDialog( 'html' ) );
+$( 'btnReportCsv' ).addEventListener( 'click', () => openReportDialog( 'csv' ) );
+$( 'btnRepCancel' ).addEventListener( 'click', () => $( 'reportDialog' ).classList.add( 'hidden' ) );
+$( 'reportForm' ).addEventListener( 'submit', ( e ) => {
+
+	e.preventDefault();
+	const title = $( 'inRepTitle' ).value.trim();
+	const scaffoldName = $( 'inRepScaffold' ).value.trim();
+	if ( title !== state.title || scaffoldName !== state.settings.scaffoldName ) markDirty();
+	state.title = title;
+	state.settings.scaffoldName = scaffoldName;
+	$( 'inTitle' ).value = title;
+	$( 'reportDialog' ).classList.add( 'hidden' );
+	if ( reportKind === 'html' ) makeHtmlReport(); else makeCsv();
+
+} );
+$( 'btnCancel' ).addEventListener( 'click', () => {
+
+	state.cancel = true;
+
+} );
 
 $( 'inTitle' ).addEventListener( 'input', ( e ) => {
 
@@ -1106,7 +1185,8 @@ document.addEventListener( 'keydown', ( e ) => {
 
 	if ( e.key === 'Escape' ) {
 
-		if ( ! $( 'help' ).classList.contains( 'hidden' ) ) $( 'help' ).classList.add( 'hidden' );
+		if ( ! $( 'reportDialog' ).classList.contains( 'hidden' ) ) $( 'reportDialog' ).classList.add( 'hidden' );
+		else if ( ! $( 'help' ).classList.contains( 'hidden' ) ) $( 'help' ).classList.add( 'hidden' );
 		else if ( /INPUT|TEXTAREA|SELECT/.test( document.activeElement?.tagName ) ) document.activeElement.blur();
 		else deselect();
 		return;

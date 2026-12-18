@@ -168,7 +168,7 @@ test( 'Отчёты: CSV экранирует формулы, HTML экрани�
 	const csv = buildCsv( [ rec ] );
 	assert.ok( csv.includes( `"'=HYPERLINK(""x"")"` ) );
 	assert.ok( csv.includes( '"a;""b"""' ) );
-	const html = buildHtmlReport( { title: 'T<', user: '', models: [], tolerance: 3, rows: [ { rec, image: null } ], total: 1 } );
+	const html = buildHtmlReport( { title: 'T<', user: '', models: [], rows: [ { rec, image: null } ], total: 1 } ).join( '' );
 	assert.ok( html.includes( '&lt;b&gt;A&lt;/b&gt;' ) && ! html.includes( '<b>A</b>' ) );
 
 } );
