@@ -72,7 +72,16 @@
 				<button data-mode="dim">Abblenden</button>
 				<button data-mode="pair">Nur Paar</button>
 			</div>
-			<label class="tool" title="Gerüst einheitlich orange statt in den Farben aus der Datei darstellen"><input id="chkTint" type="checkbox"> Gerüst orange</label>
+			<div class="colorpick" data-role="site">
+				<span>Bestand</span>
+				<label class="swatch-btn"><input type="color" aria-label="Farbe Bestand"></label>
+				<button class="reset" title="Farben aus der Datei">↺</button>
+			</div>
+			<div class="colorpick" data-role="scaffold">
+				<span>Gerüst</span>
+				<label class="swatch-btn"><input type="color" aria-label="Farbe Gerüst"></label>
+				<button class="reset" title="Farben aus der Datei">↺</button>
+			</div>
 			<label class="tool" title="Alles ausblenden, was weiter als der Abstand vom Gerüst entfernt ist"><input id="chkClip" type="checkbox" checked> Zuschnitt am Gerüst</label>
 			<label class="tool">Abstand, m <input id="inMargin" type="number" min="0" step="1" value="5"></label>
 			<button id="btnFrame" title="Taste F">Alles zeigen</button>

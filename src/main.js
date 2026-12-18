@@ -34,7 +34,7 @@ const state = {
 	stale: false,
 	selected: null,
 	visible: [], // записи в порядке списка
-	settings: { showTouches: false, tintScaffold: false, clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
+	settings: { showTouches: false, siteColor: '', scaffoldColor: '', clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
 	filters: { statuses: new Set( [ 'new', 'active', 'fixed', 'ok' ] ), text: '' },
 	collapsed: new Set(),
 	pending: null, // модели, которых ждёт открытый проект
@@ -874,13 +874,29 @@ function makeCsv() {
 
 // ---------- события ----------
 
+const isHex = ( c ) => /^#[0-9a-f]{6}$/i.test( c || '' );
+const DEFAULT_PICK = { site: '#b7bec7', scaffold: '#e0b100' };
+
+// Цвет модели по роли: пусто — цвета из файла, иначе выбранный цвет.
+function applyRoleColor( role ) {
+
+	const key = `${role}Color`;
+	if ( ! isHex( state.settings[ key ] ) ) state.settings[ key ] = '';
+	const color = state.settings[ key ];
+	viewer.setRoleColor( role, color );
+	const box = document.querySelector( `.colorpick[data-role="${role}"]` );
+	box.classList.toggle( 'custom', !! color );
+	box.querySelector( 'input' ).value = color || DEFAULT_PICK[ role ];
+	box.querySelector( '.swatch-btn' ).title = color ? `Eigene Farbe ${color} – klicken zum Ändern` : 'Farben aus der Datei – klicken, um eine Farbe zu wählen';
+
+}
+
 function syncControls() {
 
 	$( 'inTitle' ).value = state.title;
 	$( 'inUser' ).value = state.user;
 	$( 'chkTouches' ).checked = state.settings.showTouches;
-	$( 'chkTint' ).checked = state.settings.tintScaffold;
-	viewer.setScaffoldTint( state.settings.tintScaffold );
+	for ( const role of [ 'site', 'scaffold' ] ) applyRoleColor( role );
 	$( 'chkClip' ).checked = state.settings.clipEnabled;
 	$( 'inMargin' ).value = state.settings.clipMargin;
 	$( 'selGroup' ).value = state.settings.groupBy;
@@ -957,13 +973,26 @@ $( 'chkTouches' ).addEventListener( 'change', ( e ) => {
 	renderDetails();
 
 } );
-$( 'chkTint' ).addEventListener( 'change', ( e ) => {
+for ( const role of [ 'site', 'scaffold' ] ) {
 
-	state.settings.tintScaffold = e.target.checked;
-	viewer.setScaffoldTint( e.target.checked );
-	markDirty();
+	const box = document.querySelector( `.colorpick[data-role="${role}"]` );
+	box.querySelector( 'input' ).addEventListener( 'input', ( e ) => {
 
-} );
+		state.settings[ `${role}Color` ] = e.target.value;
+		applyRoleColor( role );
+		markDirty();
+
+	} );
+	box.querySelector( '.reset' ).addEventListener( 'click', () => {
+
+		state.settings[ `${role}Color` ] = '';
+		applyRoleColor( role );
+		markDirty();
+
+	} );
+
+}
+
 $( 'chkClip' ).addEventListener( 'change', ( e ) => {
 
 	state.settings.clipEnabled = e.target.checked;

@@ -5,7 +5,7 @@
 
 import { ModelBuilder } from '../core/modelBuilder.js';
 
-const SCAFFOLD_COLOR = [ 0.95, 0.62, 0.12 ];
+const SCAFFOLD_COLOR = [ 0.88, 0.69, 0.0 ]; // в STL нет цветов — по умолчанию жёлтый
 
 function isBinaryStl( buf ) {
 

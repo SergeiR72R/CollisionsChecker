@@ -100,18 +100,24 @@ await page.check( '#chkTouches' );
 assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES + 24 );
 await page.uncheck( '#chkTouches' );
 assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES );
-// Леса — в цветах из файла, по флажку — оранжевые.
-const scafMat = () => app( page, () => {
+// Цвета моделей: из файла или выбранные вручную, отдельно для площадки и лесов.
+const matOf = ( role ) => page.evaluate( ( role ) => {
 
 	const v = window.__app.viewer;
-	const e = [ ...v.models.values() ].find( ( x ) => x.model.role === 'scaffold' );
-	return e.meshes[ 0 ].material === v.materials.scaffold ? 'file' : e.meshes[ 0 ].material === v.materials.scaffoldTint ? 'tint' : 'other';
+	const e = [ ...v.models.values() ].find( ( x ) => x.model.role === role );
+	const m = e.meshes[ 0 ].material;
+	return m === v.materials[ role ] ? 'file' : m === v.materials[ `${role}Tint` ] ? '#' + m.color.getHexString() : 'other';
 
-} );
-assert.equal( await scafMat(), 'file' );
-await page.check( '#chkTint' );
-assert.equal( await scafMat(), 'tint' );
-await page.uncheck( '#chkTint' );
+}, role );
+assert.equal( await matOf( 'scaffold' ), 'file' );
+assert.equal( await matOf( 'site' ), 'file' );
+await page.locator( '.colorpick[data-role=scaffold] input' ).fill( '#336699' );
+await page.locator( '.colorpick[data-role=site] input' ).fill( '#aabbcc' );
+assert.equal( await matOf( 'scaffold' ), '#336699' );
+assert.equal( await matOf( 'site' ), '#aabbcc' );
+assert.ok( await page.locator( '.colorpick[data-role=site] .reset' ).isVisible() );
+await page.locator( '.colorpick[data-role=site] .reset' ).click();
+assert.equal( await matOf( 'site' ), 'file' );
 // Логотип встроен в файл.
 assert.ok( ( await page.locator( '#logo' ).getAttribute( 'src' ) ).startsWith( 'data:image/png;base64,' ) );
 
@@ -164,6 +170,8 @@ assert.equal( project.records[ 0 ].comment, 'Riegel um 150 mm anheben' );
 assert.equal( project.records[ 0 ].by, 'Müller' );
 assert.ok( project.records[ 0 ].view );
 assert.equal( project.models[ 1 ].placement.x, SITE_ORIGIN[ 0 ] );
+assert.equal( project.settings.scaffoldColor, '#336699' );
+assert.equal( project.settings.siteColor, '' );
 await page.click( '#btnReport' );
 const reportPath = await save( page, () => page.click( '#btnReportHtml' ), 'report.html' );
 const report = readFileSync( reportPath, 'utf8' );

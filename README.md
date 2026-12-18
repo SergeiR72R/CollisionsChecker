@@ -59,6 +59,10 @@ Die Eindringtiefe ist eine Schätzung der kleinsten Verschiebung, die das Paar t
 - Status: „Neu“, „In Bearbeitung“, „Behoben“, „Zulässig“. Zu jeder Kollision
   Kommentar und eigene Ansicht speicherbar.
 - Darstellung: Gesamtmodell, Abblenden, Nur Paar.
+- Farben: Bestand und Gerüst werden in den Farben aus der Datei gezeigt. Über die
+  Farbfelder „Bestand“ und „Gerüst“ in der Leiste über dem Modell lässt sich je eine
+  eigene Farbe wählen, ↺ stellt die Originalfarben wieder her. Die Wahl wird im Projekt
+  gespeichert. Das ausgewählte Paar bleibt immer rot (Bestand) und blau (Gerüst).
 - Filter nach Status, Suche, Gruppierung nach Bestandsobjekt oder Gerüstelement
   (eine Rohrleitung, die zehn Riegel trifft, ist eine Gruppe).
 - Der Balken unter der Überschrift zeigt den erledigten Anteil.

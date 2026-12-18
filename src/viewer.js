@@ -15,7 +15,6 @@ import { objectOfVertex } from './core/modelBuilder.js';
 Mesh.prototype.raycast = acceleratedRaycast;
 
 export const PAIR_COLORS = { site: '#e5393a', scaffold: '#1e88e5' };
-const SCAFFOLD_COLOR = 0xf08a1c;
 const DEFAULT_DIRECTION = new Vector3( 1, - 1.2, 0.9 );
 
 export class Viewer {
@@ -49,13 +48,14 @@ export class Viewer {
 
 		this.materials = {
 			site: new MeshLambertMaterial( { vertexColors: true, flatShading: true, side: DoubleSide } ),
-			// Леса — в цветах из файла; по желанию — одним цветом, чтобы выделялись на фоне площадки.
+			// Модели — в цветах из файла; по желанию пользователя — одним выбранным цветом.
 			scaffold: new MeshLambertMaterial( { vertexColors: true, flatShading: true, side: DoubleSide } ),
-			scaffoldTint: new MeshLambertMaterial( { color: SCAFFOLD_COLOR, flatShading: true, side: DoubleSide } ),
+			siteTint: new MeshLambertMaterial( { flatShading: true, side: DoubleSide } ),
+			scaffoldTint: new MeshLambertMaterial( { flatShading: true, side: DoubleSide } ),
 			ghost: new MeshBasicMaterial( { color: 0x8793a0, transparent: true, opacity: 0.1, depthWrite: false, side: DoubleSide } ),
 		};
 
-		this.tintScaffold = false;
+		this.roleColors = { site: null, scaffold: null }; // null — цвета из файла
 		this.clipBox = null;
 		this.display = 'dim'; // 'normal' | 'dim' | 'pair'
 		this.hasSelection = false;
@@ -231,9 +231,11 @@ export class Viewer {
 
 	// ---------- подсветка ----------
 
-	setScaffoldTint( on ) {
+	// color — '#rrggbb' или null (цвета из файла).
+	setRoleColor( role, color ) {
 
-		this.tintScaffold = on;
+		this.roleColors[ role ] = color || null;
+		if ( color ) this.materials[ `${role}Tint` ].color.set( color );
 		this._applyDisplay();
 
 	}
@@ -251,7 +253,7 @@ export class Viewer {
 		for ( const { model, group, meshes } of this.models.values() ) {
 
 			group.visible = model.visible && mode !== 'pair';
-			const own = model.role === 'scaffold' && this.tintScaffold ? this.materials.scaffoldTint : this.materials[ model.role ];
+			const own = this.roleColors[ model.role ] ? this.materials[ `${model.role}Tint` ] : this.materials[ model.role ];
 			const mat = mode === 'dim' ? this.materials.ghost : own;
 			for ( const m of meshes ) m.material = mat;
 
