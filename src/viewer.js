@@ -49,10 +49,13 @@ export class Viewer {
 
 		this.materials = {
 			site: new MeshLambertMaterial( { vertexColors: true, flatShading: true, side: DoubleSide } ),
-			scaffold: new MeshLambertMaterial( { color: SCAFFOLD_COLOR, flatShading: true, side: DoubleSide } ),
+			// Леса — в цветах из файла; по желанию — одним цветом, чтобы выделялись на фоне площадки.
+			scaffold: new MeshLambertMaterial( { vertexColors: true, flatShading: true, side: DoubleSide } ),
+			scaffoldTint: new MeshLambertMaterial( { color: SCAFFOLD_COLOR, flatShading: true, side: DoubleSide } ),
 			ghost: new MeshBasicMaterial( { color: 0x8793a0, transparent: true, opacity: 0.1, depthWrite: false, side: DoubleSide } ),
 		};
 
+		this.tintScaffold = false;
 		this.clipBox = null;
 		this.display = 'dim'; // 'normal' | 'dim' | 'pair'
 		this.hasSelection = false;
@@ -228,6 +231,13 @@ export class Viewer {
 
 	// ---------- подсветка ----------
 
+	setScaffoldTint( on ) {
+
+		this.tintScaffold = on;
+		this._applyDisplay();
+
+	}
+
 	setDisplay( mode ) {
 
 		this.display = mode;
@@ -241,7 +251,8 @@ export class Viewer {
 		for ( const { model, group, meshes } of this.models.values() ) {
 
 			group.visible = model.visible && mode !== 'pair';
-			const mat = mode === 'dim' ? this.materials.ghost : this.materials[ model.role ];
+			const own = model.role === 'scaffold' && this.tintScaffold ? this.materials.scaffoldTint : this.materials[ model.role ];
+			const mat = mode === 'dim' ? this.materials.ghost : own;
 			for ( const m of meshes ) m.material = mat;
 
 		}

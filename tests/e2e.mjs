@@ -100,6 +100,18 @@ await page.check( '#chkTouches' );
 assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES + 24 );
 await page.uncheck( '#chkTouches' );
 assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES );
+// Леса — в цветах из файла, по флажку — оранжевые.
+const scafMat = () => app( page, () => {
+
+	const v = window.__app.viewer;
+	const e = [ ...v.models.values() ].find( ( x ) => x.model.role === 'scaffold' );
+	return e.meshes[ 0 ].material === v.materials.scaffold ? 'file' : e.meshes[ 0 ].material === v.materials.scaffoldTint ? 'tint' : 'other';
+
+} );
+assert.equal( await scafMat(), 'file' );
+await page.check( '#chkTint' );
+assert.equal( await scafMat(), 'tint' );
+await page.uncheck( '#chkTint' );
 // Логотип встроен в файл.
 assert.ok( ( await page.locator( '#logo' ).getAttribute( 'src' ) ).startsWith( 'data:image/png;base64,' ) );
 

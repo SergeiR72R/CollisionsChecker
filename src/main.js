@@ -34,7 +34,7 @@ const state = {
 	stale: false,
 	selected: null,
 	visible: [], // записи в порядке списка
-	settings: { showTouches: false, clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
+	settings: { showTouches: false, tintScaffold: false, clipEnabled: true, clipMargin: 5, ignoreOutliers: true, display: 'dim', groupBy: 'none', sort: 'depth' },
 	filters: { statuses: new Set( [ 'new', 'active', 'fixed', 'ok' ] ), text: '' },
 	collapsed: new Set(),
 	pending: null, // модели, которых ждёт открытый проект
@@ -879,6 +879,8 @@ function syncControls() {
 	$( 'inTitle' ).value = state.title;
 	$( 'inUser' ).value = state.user;
 	$( 'chkTouches' ).checked = state.settings.showTouches;
+	$( 'chkTint' ).checked = state.settings.tintScaffold;
+	viewer.setScaffoldTint( state.settings.tintScaffold );
 	$( 'chkClip' ).checked = state.settings.clipEnabled;
 	$( 'inMargin' ).value = state.settings.clipMargin;
 	$( 'selGroup' ).value = state.settings.groupBy;
@@ -953,6 +955,13 @@ $( 'chkTouches' ).addEventListener( 'change', ( e ) => {
 	markDirty();
 	renderClashes();
 	renderDetails();
+
+} );
+$( 'chkTint' ).addEventListener( 'change', ( e ) => {
+
+	state.settings.tintScaffold = e.target.checked;
+	viewer.setScaffoldTint( e.target.checked );
+	markDirty();
 
 } );
 $( 'chkClip' ).addEventListener( 'change', ( e ) => {
