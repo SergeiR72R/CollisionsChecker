@@ -19,13 +19,21 @@ export const STATUSES = [
 
 export const statusLabel = ( id ) => STATUSES.find( ( s ) => s.id === id )?.label || id;
 
-const MATCH_TOLERANCE = 0.03; // м
+const MATCH_MM = 30;
 
 // Любое проникновение считается столкновением. Порог нужен только чтобы отличить
 // касание (опора стоит на плите: глубина 0 с точностью до погрешности float32)
 // от настоящего пересечения.
 export const TOUCH_EPS = 0.0001; // м = 0,1 мм
 export const isTouch = ( depth ) => ! ( depth >= TOUCH_EPS );
+
+// Точность хранения не зависит от округления в интерфейсе и отчётах.
+export function depthMm( depth ) {
+
+	if ( isTouch( depth ) ) return 0;
+	return depth < 0.001 ? Math.round( depth * 100000 ) / 100 : Math.round( depth * 1000 );
+
+}
 
 const _box = new Box3(), _c = new Vector3(), _s = new Vector3();
 const r3 = ( v ) => Math.round( v * 1000 ) / 1000;
@@ -63,15 +71,63 @@ export function clashSignature( clash, sceneOrigin, cache ) {
 
 }
 
-const near = ( a, b ) => Math.abs( a[ 0 ] - b[ 0 ] ) <= MATCH_TOLERANCE && Math.abs( a[ 1 ] - b[ 1 ] ) <= MATCH_TOLERANCE && Math.abs( a[ 2 ] - b[ 2 ] ) <= MATCH_TOLERANCE;
-const sameObject = ( a, b ) => a.v === b.v && near( a.c, b.c ) && near( a.s, b.s );
-const bucketKey = ( sig ) => `${sig.site.v}|${sig.scaffold.v}`;
+// Индекс по центру элемента лесов: при повторной проверке крупных моделей
+// достаточно посмотреть соседние ячейки, даже если у всех стоек одинаковое число вершин.
+const cell = ( coord, delta = 0 ) => Math.floor( ( Math.round( coord * 1000 ) + delta ) / ( 2 * MATCH_MM ) );
+const bucketKey = ( sig, x, y, z ) => `${sig.site.v}|${sig.scaffold.v}|${x},${y},${z}`;
+
+function* nearby( buckets, sig ) {
+
+	const [ x, y, z ] = sig.scaffold.c.map( coord => cell( coord, - MATCH_MM ) );
+	// Интервал ±30 мм пересекает ровно две ячейки шириной 60 мм по каждой оси.
+	for ( const i of [ x, x + 1 ] ) {
+
+		for ( const j of [ y, y + 1 ] ) {
+
+			for ( const k of [ z, z + 1 ] ) {
+
+				const entries = buckets.get( bucketKey( sig, i, j, k ) );
+				if ( entries ) yield* entries;
+
+			}
+
+		}
+
+	}
+
+}
+
+// Сигнатуры округлены до мм. Целые расстояния исключают случайный выбор
+// из равноудалённых вариантов на больших геодезических координатах.
+function distanceSq( a, b ) {
+
+	let sum = 0;
+	for ( let k = 0; k < 3; k ++ ) {
+
+		const dc = Math.round( ( a.c[ k ] - b.c[ k ] ) * 1000 );
+		const ds = Math.round( ( a.s[ k ] - b.s[ k ] ) * 1000 );
+		if ( Math.max( Math.abs( dc ), Math.abs( ds ) ) > MATCH_MM ) return Infinity;
+		sum += dc * dc + ds * ds;
+
+	}
+
+	return sum;
+
+}
+
+function consider( map, from, to, score ) {
+
+	const best = map.get( from );
+	if ( ! best || score < best.score ) map.set( from, { score, match: to } );
+	else if ( score === best.score ) best.match = null;
+
+}
 
 function fillFromClash( rec, clash, sceneOrigin ) {
 
 	rec.live = clash;
 	clash.record = rec;
-	rec.depth = r3( clash.depth );
+	rec.depth = clash.depth;
 	rec.point = [ r3( clash.point.x + sceneOrigin[ 0 ] ), r3( clash.point.y + sceneOrigin[ 1 ] ), r3( clash.point.z + sceneOrigin[ 2 ] ) ];
 	rec.siteName = clash.site.objects.names[ clash.siteObject ];
 	rec.scaffoldName = clash.scaffold.objects.names[ clash.scaffoldObject ];
@@ -82,28 +138,52 @@ function fillFromClash( rec, clash, sceneOrigin ) {
 
 // Сопоставляет результаты новой проверки с имеющимися записями.
 // Меняет records на месте; возвращает сводку { matched, reopened, gone }.
-export function mergeCheck( records, clashes, { sceneOrigin, now } ) {
+export function mergeCheck( records, clashes, { sceneOrigin, now, models = [] } ) {
 
+	const hidden = new Set( models.filter( m => ! m.visible ).map( m => `${m.role}:${m.name}` ) );
 	const buckets = new Map();
 	for ( const rec of records ) {
 
 		rec.live = null;
-		const k = bucketKey( rec.sig );
+		rec.skipped = hidden.has( `site:${rec.siteModel}` ) || hidden.has( `scaffold:${rec.scaffoldModel}` );
+		if ( rec.skipped ) continue;
+		const [ x, y, z ] = rec.sig.scaffold.c;
+		const k = bucketKey( rec.sig, cell( x ), cell( y ), cell( z ) );
 		if ( ! buckets.has( k ) ) buckets.set( k, [] );
 		buckets.get( k ).push( rec );
 
 	}
 
 	const summary = { matched: 0, reopened: 0, gone: 0 };
+	const byClash = new Map(), byRecord = new Map();
 	const cache = new Map(); // крупный объект (плита, грунт) участвует во многих парах
 	for ( const clash of clashes ) {
 
 		clash.record = null;
 		clash.sig = clashSignature( clash, sceneOrigin, cache );
-		const candidates = buckets.get( bucketKey( clash.sig ) );
-		if ( ! candidates ) continue;
-		const rec = candidates.find( ( r ) => ! r.live && sameObject( r.sig.site, clash.sig.site ) && sameObject( r.sig.scaffold, clash.sig.scaffold ) );
-		if ( ! rec ) continue;
+		if ( ! buckets.size ) continue;
+		for ( const rec of nearby( buckets, clash.sig ) ) {
+
+			const a = distanceSq( rec.sig.scaffold, clash.sig.scaffold );
+			if ( ! Number.isFinite( a ) ) continue;
+			const b = distanceSq( rec.sig.site, clash.sig.site );
+			if ( ! Number.isFinite( b ) ) continue;
+			// Имена учитываем только при одинаковом расстоянии.
+			const sameFiles = rec.siteModel === clash.site.name && rec.scaffoldModel === clash.scaffold.name;
+			const sameNames = rec.siteName === clash.site.objects.names[ clash.siteObject ] && rec.scaffoldName === clash.scaffold.objects.names[ clash.scaffoldObject ];
+			const score = a + b + ( sameFiles ? 0 : 0.5 ) + ( sameNames ? 0 : 0.25 );
+			consider( byClash, clash, rec, score );
+			consider( byRecord, rec, clash, score );
+
+		}
+
+	}
+
+	// Переносим решения только между взаимно ближайшими однозначными парами.
+	for ( const clash of clashes ) {
+
+		const rec = byClash.get( clash )?.match;
+		if ( ! rec || byRecord.get( rec ).match !== clash ) continue;
 		fillFromClash( rec, clash, sceneOrigin );
 		rec.sig = clash.sig;
 		summary.matched ++;
@@ -121,7 +201,7 @@ export function mergeCheck( records, clashes, { sceneOrigin, now } ) {
 
 	for ( const rec of records ) {
 
-		if ( rec.live || rec.status === 'gone' ) continue;
+		if ( rec.skipped || rec.live || rec.status === 'gone' ) continue;
 		rec.prevStatus = rec.status;
 		rec.status = 'gone';
 		rec.updated = now;

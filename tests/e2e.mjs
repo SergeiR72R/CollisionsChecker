@@ -15,9 +15,9 @@ const root = join( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const shots = process.argv[ 2 ];
 const tmp = mkdtempSync( join( tmpdir(), 'cc-e2e-' ) );
 const data = ( n ) => join( root, 'test-data', n );
-const url = pathToFileURL( join( root, 'dist/CollisionsChecker.html' ) ).href;
+const url = process.env.CC_TEST_URL || pathToFileURL( join( root, 'dist/CollisionsChecker.html' ) ).href;
 
-const browser = await chromium.launch( { args: [ '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader' ] } );
+const browser = await chromium.launch( { executablePath: process.env.CHROMIUM_PATH, args: [ '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader' ] } );
 const errors = [];
 
 async function newPage() {
@@ -213,6 +213,8 @@ await page.waitForFunction( () => window.__app.state.pending && window.__app.sta
 assert.match( await page.locator( '#pending' ).innerText(), /scaffold\.stl/ );
 assert.equal( await count( page, '#clashList .item' ), EXPECTED_CLASHES ); // записи видны ещё до загрузки лесов
 await shot( page, '6-pending.png' );
+const partialPath = await save( page, () => page.click( '#btnSave' ), 'partial.clash.json' );
+assert.deepEqual( JSON.parse( readFileSync( partialPath, 'utf8' ) ).models, project.models );
 await page.setInputFiles( '#inPending', data( 'scaffold_v2.stl' ) ); // другое имя — программа спросит подтверждение
 await page.waitForFunction( () => window.__app.state.checked );
 const st = await app( page, () => {
@@ -253,6 +255,23 @@ const vp = await page.locator( '#viewport canvas' ).boundingBox();
 await page.mouse.click( vp.x + vp.width / 2, vp.y + vp.height / 2 );
 console.log( 'Строка состояния:', await page.locator( '#statusbar' ).innerText() );
 
+await page.close();
+
+// ---------- сеанс 3: сохранение без моделей и автоматическая перепроверка ----------
+page = await newPage();
+await page.setInputFiles( '#inProject', projectPath );
+await page.waitForFunction( () => window.__app.state.pending?.length === 2 );
+const pendingPath = await save( page, () => page.click( '#btnSave' ), 'pending.clash.json' );
+assert.deepEqual( JSON.parse( readFileSync( pendingPath, 'utf8' ) ).models, project.models );
+await page.setInputFiles( '#inProject', [ pendingPath, data( 'site.fbx' ), data( 'scaffold_v2.stl' ) ] );
+await page.waitForFunction( () => window.__app.state.checked );
+assert.equal( await app( page, () => window.__app.state.dirty ), true );
+assert.equal( await app( page, () => window.__app.state.records.filter( r => r.status === 'gone' ).length ), 2 );
+await page.locator( '#secModels summary' ).first().click();
+await page.locator( '.model [data-k=visible]' ).first().uncheck();
+assert.ok( await page.isDisabled( '#btnRun' ) );
+await page.locator( '.model [data-k=visible]' ).first().check();
+assert.ok( await page.isEnabled( '#btnRun' ) );
 assert.deepEqual( errors, [] );
 await browser.close();
 console.log( 'OK' );

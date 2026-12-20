@@ -17,12 +17,12 @@ export function buildProject( state ) {
 		savedBy: state.user || '',
 		title: state.title || '',
 		settings: { ...state.settings },
-		models: state.models.map( ( m ) => ( {
+		models: [ ...state.models, ...( state.pending || [] ) ].map( ( m ) => ( {
 			name: m.name,
 			role: m.role,
 			fileSize: m.fileSize || 0,
 			visible: m.visible,
-			placement: { ...m.placement },
+			placement: m.placement ? { ...m.placement } : null,
 		} ) ),
 		nextNumber: state.nextNumber,
 		lastCheck: state.lastCheck,

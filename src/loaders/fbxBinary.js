@@ -7,7 +7,7 @@
 // Нормали, текстурные координаты и прочие слои не читаются вовсе.
 
 import { unzlibSync } from 'fflate';
-import { Matrix4, Euler, MathUtils } from 'three';
+import { Matrix4, Euler, MathUtils, ShapeUtils, Vector2, Vector3 } from 'three';
 import { BlockReader } from './blockReader.js';
 import { ModelBuilder } from '../core/modelBuilder.js';
 
@@ -228,13 +228,57 @@ function axisConversion( gs ) {
 
 // ---------- триангуляция ----------
 
-function triangulate( polyIndex ) {
+// Для обычных четырёхугольников сохраняем исходную диагональ без вызова Earcut.
+// Обе половины должны иметь одинаковый обход, иначе диагональ проходит снаружи.
+const qa = new Vector3(), qb = new Vector3(), qc = new Vector3(), qd = new Vector3();
+function validDiagonal( vertices, face ) {
+
+	qa.fromArray( vertices, face[ 0 ] * 3 );
+	qb.fromArray( vertices, face[ 1 ] * 3 ).sub( qa );
+	qc.fromArray( vertices, face[ 2 ] * 3 ).sub( qa );
+	qd.fromArray( vertices, face[ 3 ] * 3 ).sub( qa );
+	return qb.cross( qc ).dot( qc.cross( qd ) ) > 0;
+
+}
+
+// Проецируем грань на плоскость с наибольшей площадью проекции.
+// Earcut возвращает треугольники против часовой стрелки — восстанавливаем обход FBX.
+function triangulateFace( vertices, face, out, offset ) {
+
+	const origin = new Vector3().fromArray( vertices, face[ 0 ] * 3 );
+	const normal = new Vector3(), prev = new Vector3(), v = new Vector3();
+	for ( const id of face ) {
+
+		v.fromArray( vertices, id * 3 ).sub( origin );
+		normal.add( prev.cross( v ) );
+		prev.copy( v );
+
+	}
+
+	const axes = normal.toArray().map( Math.abs );
+	const drop = axes.indexOf( Math.max( ...axes ) );
+	const x = ( drop + 1 ) % 3, y = ( drop + 2 ) % 3;
+	const points = face.map( id => new Vector2( vertices[ id * 3 + x ] - origin.getComponent( x ), vertices[ id * 3 + y ] - origin.getComponent( y ) ) );
+	const reverse = ShapeUtils.isClockWise( points );
+	for ( const [ a, b, c ] of ShapeUtils.triangulateShape( points, [] ) ) {
+
+		out[ offset ++ ] = face[ a ];
+		out[ offset ++ ] = face[ reverse ? c : b ];
+		out[ offset ++ ] = face[ reverse ? b : c ];
+
+	}
+
+	return offset;
+
+}
+
+function triangulate( vertices, polyIndex ) {
 
 	let triCount = 0, n = 0;
-	for ( let k = 0; k < polyIndex.length; k ++ ) {
+	for ( const id of polyIndex ) {
 
 		n ++;
-		if ( polyIndex[ k ] < 0 ) {
+		if ( id < 0 ) {
 
 			if ( n >= 3 ) triCount += n - 2;
 			n = 0;
@@ -244,27 +288,33 @@ function triangulate( polyIndex ) {
 	}
 
 	const out = new Uint32Array( triCount * 3 );
-	let o = 0, first = - 1, prev = - 1;
-	n = 0;
-	for ( let k = 0; k < polyIndex.length; k ++ ) {
+	const face = [];
+	let offset = 0;
+	for ( const id of polyIndex ) {
 
-		let v = polyIndex[ k ];
-		const last = v < 0;
-		if ( last ) v = ~ v;
-		if ( n === 0 ) first = v;
-		else if ( n >= 2 ) {
+		const v = id < 0 ? ~ id : id;
+		if ( v >= vertices.length / 3 ) throw new Error( 'FBX: Ungültiger Punktindex' );
+		face.push( v );
+		if ( id >= 0 ) continue;
+		if ( face.length === 3 || ( face.length === 4 && validDiagonal( vertices, face ) ) ) {
 
-			out[ o ++ ] = first; out[ o ++ ] = prev; out[ o ++ ] = v;
+			out[ offset ++ ] = face[ 0 ];
+			out[ offset ++ ] = face[ 1 ];
+			out[ offset ++ ] = face[ 2 ];
+			if ( face.length === 4 ) {
 
-		}
+				out[ offset ++ ] = face[ 0 ];
+				out[ offset ++ ] = face[ 2 ];
+				out[ offset ++ ] = face[ 3 ];
 
-		prev = v;
-		n ++;
-		if ( last ) n = 0;
+			}
+
+		} else if ( face.length > 3 ) offset = triangulateFace( vertices, face, out, offset );
+		face.length = 0;
 
 	}
 
-	return out;
+	return out.subarray( 0, offset );
 
 }
 
@@ -447,7 +497,7 @@ export async function parseFbxBinary( file, { onProgress = () => {}, maxChunkVer
 		}
 
 		const verts = decodeArray( vNode.props[ 0 ] );
-		const tris = triangulate( decodeArray( iNode.props[ 0 ] ) );
+		const tris = triangulate( verts, decodeArray( iNode.props[ 0 ] ) );
 		if ( tris.length === 0 ) continue;
 		const out = new Float64Array( verts.length );
 		for ( const modelId of users ) {

@@ -83,6 +83,11 @@ for ( const chunkVertices of [ undefined, 200 ] ) {
 		// Опорные пластины только касаются отмостки.
 		const touches = all.filter( ( c ) => site.objects.names[ c.siteObject ].endsWith( 'Außenfläche' ) );
 		assert.equal( touches.length, 24 );
+		for ( const c of touches ) {
+
+			assert.ok( objectBox( scaf, c.scaffoldObject ).expandByScalar( 1e-6 ).containsPoint( c.point ) );
+
+		}
 		assert.ok( touches.every( ( c ) => c.depth < 1e-4 ) );
 		// Глубина — наименьший сдвиг, разводящий пару.
 		const depthOf = ( name ) => real.filter( ( c ) => site.objects.names[ c.siteObject ].endsWith( name ) ).map( ( c ) => Math.round( c.depth * 1000 ) );

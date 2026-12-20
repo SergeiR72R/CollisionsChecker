@@ -12,7 +12,7 @@
 // и отсекается допуском.
 
 import { Box3, Line3, Matrix4, Vector3 } from 'three';
-import { ensureBvh, chunkBox, metersPerUnit } from './sceneModel.js';
+import { ensureBvh, chunkBox, metersPerUnit, objectBox } from './sceneModel.js';
 import { objectOfVertex } from './modelBuilder.js';
 
 const SMALL_OBJECT = 5000; // вершин: для объектов меньше — берём их целиком
@@ -20,6 +20,53 @@ const MAX_TRIS = 4000; // сколько пересекающихся треуг
 const MAX_DIRS = 48;
 const AXES = [ [ 1, 0, 0 ], [ 0, 1, 0 ], [ 0, 0, 1 ] ];
 const _e1 = new Vector3(), _e2 = new Vector3(), _n = new Vector3(), _v = new Vector3();
+
+// Для треугольников в одной плоскости BVH возвращает вместо отрезка два нуля.
+// Обрезаем первый треугольник тремя полуплоскостями второго (Сазерленд — Ходжман).
+function expandIntersection( box, a, b, seg ) {
+
+	if ( seg.start.lengthSq() || seg.end.lengthSq() ) {
+
+		box.expandByPoint( seg.start ).expandByPoint( seg.end );
+		return;
+
+	}
+
+	const normal = b.getNormal( new Vector3() );
+	if ( ! normal.lengthSq() || Math.abs( normal.dot( a.getNormal( _n ) ) ) < 1 - 1e-10 ) {
+
+		// Невырожденное пересечение разных плоскостей в самом начале координат.
+		box.expandByPoint( seg.start );
+		return;
+
+	}
+
+	let polygon = [ a.a, a.b, a.c ];
+	const clip = [ b.a, b.b, b.c ];
+	for ( let i = 0; i < 3 && polygon.length; i ++ ) {
+
+		const start = clip[ i ];
+		const inward = _e1.subVectors( clip[ ( i + 1 ) % 3 ], start ).cross( normal ).negate();
+		const result = [];
+		let prev = polygon[ polygon.length - 1 ];
+		let d0 = _e2.subVectors( prev, start ).dot( inward );
+		for ( const v of polygon ) {
+
+			const d1 = _e2.subVectors( v, start ).dot( inward );
+			if ( ( d0 < 0 ) !== ( d1 < 0 ) ) result.push( prev.clone().lerp( v, d0 / ( d0 - d1 ) ) );
+			if ( d1 >= 0 ) result.push( v );
+			prev = v;
+			d0 = d1;
+
+		}
+
+		polygon = result;
+
+	}
+
+	for ( const v of polygon ) box.expandByPoint( v );
+
+}
 
 function addNormal( p, tri ) {
 
@@ -172,7 +219,7 @@ export async function findClashes( siteModels, scaffoldModels, { onProgress = ()
 
 				}
 
-				p.box.expandByPoint( seg.start ).expandByPoint( seg.end );
+				expandIntersection( p.box, t1, t2, seg );
 				return false;
 
 			},
@@ -198,6 +245,8 @@ export async function findClashes( siteModels, scaffoldModels, { onProgress = ()
 	for ( const p of pairs.values() ) {
 
 		const box = p.box.clone().applyMatrix4( p.site.matrix );
+		// Резерв для вырожденных граней или контакта на пределе точности.
+		if ( box.isEmpty() ) box.copy( objectBox( p.site, p.siteObject ) ).intersect( objectBox( p.scaffold, p.scaffoldObject ) );
 		result.push( {
 			site: p.site,
 			siteObject: p.siteObject,

@@ -5,7 +5,7 @@ import { parseStl } from './loaders/stl.js';
 import { parseWithThree } from './loaders/generic.js';
 import { createSceneModel, updateMatrix, worldAnchor, metersPerUnit, modelBox, mainGroupBox, UNITS } from './core/sceneModel.js';
 import { findClashes } from './core/clash.js';
-import { STATUSES, mergeCheck, createRecords, isTouch } from './core/records.js';
+import { STATUSES, mergeCheck, createRecords, isTouch, depthMm } from './core/records.js';
 import { buildProject, parseProject, PROJECT_EXTENSION } from './core/project.js';
 import { buildHtmlReport, buildCsv } from './core/report.js';
 
@@ -261,6 +261,12 @@ function applyClip() {
 
 // ---------- панель моделей ----------
 
+function canCheck() {
+
+	return ! state.pending && [ 'site', 'scaffold' ].every( role => state.models.some( m => m.role === role && m.visible ) );
+
+}
+
 function renderModels() {
 
 	const list = $( 'modelList' );
@@ -320,10 +326,11 @@ function renderModels() {
 	renderPending();
 	const sites = state.models.filter( ( m ) => m.role === 'site' ).length;
 	const scafs = state.models.filter( ( m ) => m.role === 'scaffold' ).length;
-	$( 'btnRun' ).disabled = ! ( sites && scafs );
+	$( 'btnRun' ).disabled = ! canCheck();
 	$( 'modelsSummary' ).textContent = state.models.length ? `Bestand: ${sites}, Gerüst: ${scafs}` : '';
 	if ( ! state.models.length ) status( state.records.length ? 'Projekt geöffnet. Modelldateien hinzufügen, um die Kollisionen in 3D zu sehen.' : 'Bestandsmodell und Gerüstmodell hinzufügen.' );
 	else if ( ! ( sites && scafs ) ) status( `${sites ? 'Gerüstmodell' : 'Bestandsmodell'} hinzufügen. Klick auf ein Objekt zeigt Name und Koordinaten.` );
+	else if ( ! canCheck() ) status( state.pending ? 'Bitte die fehlenden Modelle angeben.' : 'Mindestens ein Bestands- und ein Gerüstmodell einblenden.' );
 	else if ( ! state.checked ) status( 'Modelle geladen. „Kollisionen suchen“ klicken.' );
 
 }
@@ -359,9 +366,9 @@ function markStale() {
 
 async function runCheck() {
 
+	if ( ! canCheck() ) return;
 	const site = state.models.filter( ( m ) => m.role === 'site' );
 	const scaf = state.models.filter( ( m ) => m.role === 'scaffold' );
-	if ( ! site.length || ! scaf.length ) return;
 	const t0 = performance.now();
 	progress( true, 'Kollisionen werden gesucht …', 0 );
 	try {
@@ -371,7 +378,7 @@ async function runCheck() {
 		const hadRecords = state.records.length > 0;
 		for ( const r of state.records ) r.isNew = false;
 		state.clashes = found;
-		const summary = mergeCheck( state.records, found, { sceneOrigin: state.sceneOrigin, now } );
+		const summary = mergeCheck( state.records, found, { models: state.models, sceneOrigin: state.sceneOrigin, now } );
 		const made = createRecords( state.records, found, { includeTouches: state.settings.showTouches, sceneOrigin: state.sceneOrigin, now, nextNumber: state.nextNumber, markNew: hadRecords } );
 		state.nextNumber = made.nextNumber;
 		state.lastCheck = now;
@@ -381,7 +388,8 @@ async function runCheck() {
 		if ( summary.gone && ! state.filters.statuses.has( 'gone' ) ) state.filters.statuses.add( 'gone' );
 		markDirty();
 		renderClashes();
-		if ( state.selected ) selectRecord( state.selected, { keepCamera: true } );
+		if ( state.selected?.skipped ) deselect();
+		else if ( state.selected ) selectRecord( state.selected, { keepCamera: true } );
 		if ( state.visible.length ) $( 'secModels' ).open = false;
 		status( 'Prüfung abgeschlossen. Kollisionen in der Liste auswählen; Tasten ↓ ↑ – nächste und vorherige.' );
 
@@ -406,6 +414,7 @@ function renderRunInfo() {
 	let text = `Geprüft in ${s.seconds.replace( '.', ',' )} s: ${fmtInt( real )} ${real === 1 ? 'Kollision' : 'Kollisionen'}`;
 	if ( touches ) text += `, ${fmtInt( touches )} ${touches === 1 ? 'Berührung' : 'Berührungen'} ohne Durchdringung (${state.settings.showTouches ? 'angezeigt' : 'ausgeblendet'})`;
 	if ( s.hadRecords ) text += `. Gegenüber der letzten Prüfung: neu ${fmtInt( s.created )}, entfallen ${fmtInt( s.gone )}` + ( s.reopened ? `, wieder aufgetreten ${fmtInt( s.reopened )}` : '' );
+	if ( state.models.some( m => ! m.visible ) ) text += '. Ausgeblendete Modelle und ihre Einträge wurden übersprungen';
 	$( 'runInfo' ).className = 'info';
 	$( 'runInfo' ).textContent = text + '.';
 
@@ -415,6 +424,7 @@ function renderRunInfo() {
 
 function passesBase( rec, text ) {
 
+	if ( rec.skipped ) return false;
 	if ( ! state.settings.showTouches && isTouch( rec.live ? rec.live.depth : rec.depth ) ) return false;
 	if ( text ) {
 
@@ -502,7 +512,7 @@ function renderClashes() {
 			+ ( r.comment ? '<span title="Kommentar vorhanden">✎</span>' : '' )
 			+ ( r.view ? '<span title="Ansicht gespeichert">◉</span>' : '' );
 		return `<div class="item st-${r.status} ${done ? 'done' : ''} ${state.selected === r ? 'selected' : ''}" data-id="${r.id}">
-			<div class="l1"><span class="num">Nr. ${r.id}</span><span class="what" title="${esc( r.siteName )}">${esc( shortName( r.siteName ) )}</span><span class="depth">${r.depth ? `${fmtInt( Math.round( r.depth * 1000 ) )} mm` : ''}</span></div>
+			<div class="l1"><span class="num">Nr. ${r.id}</span><span class="what" title="${esc( r.siteName )}">${esc( shortName( r.siteName ) )}</span><span class="depth">${! isTouch( r.depth ) ? `${fmtInt( depthMm( r.depth ) )} mm` : ''}</span></div>
 			<div class="l2"><span class="sn" title="${esc( r.scaffoldName )}">${esc( shortName( r.scaffoldName ) )}</span>${tags}</div>
 		</div>`;
 
@@ -600,7 +610,7 @@ function renderDetails() {
 		<div class="kv">
 			<div><span class="swatch" style="background:${PAIR_COLORS.site}"></span>Bestand</div><div class="long">${esc( r.siteName )}</div>
 			<div><span class="swatch" style="background:${PAIR_COLORS.scaffold}"></span>Gerüst</div><div class="long">${esc( r.scaffoldName )}</div>
-			<div>Tiefe</div><div>${r.depth ? `≈ ${fmtInt( Math.round( r.depth * 1000 ) )} mm` : 'Berührung'}</div>
+			<div>Tiefe</div><div>${! isTouch( r.depth ) ? `≈ ${fmtInt( depthMm( r.depth ) )} mm` : 'Berührung'}</div>
 			<div>Punkt, m</div><div>X ${fmtM( r.point[ 0 ] )} · Y ${fmtM( r.point[ 1 ] )} · Z ${fmtM( r.point[ 2 ] )}</div>
 		</div>
 		<textarea id="inComment" rows="2" placeholder="Kommentar: was ist zu tun, wer ist zuständig …">${esc( r.comment )}</textarea>
@@ -750,9 +760,9 @@ async function openProjectFiles( files ) {
 	syncControls();
 	refreshScene();
 	renderClashes();
-	await resolvePending( modelFiles );
 	state.dirty = false;
-	if ( project.saved ) status( `Projekt geöffnet: gespeichert am ${fmtDate( project.saved )}${project.savedBy ? `, ${project.savedBy}` : ''}.` + ( state.pending ? ' Bitte die Modelldateien angeben.' : '' ) );
+	await resolvePending( modelFiles );
+	if ( project.saved && ! state.checked ) status( `Projekt geöffnet: gespeichert am ${fmtDate( project.saved )}${project.savedBy ? `, ${project.savedBy}` : ''}.` + ( state.pending ? ' Bitte die Modelldateien angeben.' : '' ) );
 
 }
 
@@ -776,7 +786,14 @@ async function resolvePending( files ) {
 		const pm = state.pending[ 0 ];
 		if ( confirm( `Datei „${left[ 0 ].name}“ anstelle von „${pm.name}“ (${pm.role === 'site' ? 'Bestand' : 'Gerüst'}) verwenden?` ) ) {
 
-			if ( await addFile( left[ 0 ], pm.role, { ...pm, fileSize: 0 } ) ) state.pending = [];
+			if ( await addFile( left[ 0 ], pm.role, { ...pm, fileSize: 0 } ) ) {
+
+				// Даже если замена скрыта, её записи должны остаться вне проверки.
+				const field = pm.role === 'site' ? 'siteModel' : 'scaffoldModel';
+				for ( const rec of state.records ) if ( rec[ field ] === pm.name ) rec[ field ] = left[ 0 ].name;
+				state.pending = [];
+
+			}
 			left.length = 0;
 
 		}
@@ -787,7 +804,7 @@ async function resolvePending( files ) {
 	if ( ! state.pending.length ) state.pending = null;
 	renderModels();
 	viewer.frameAll();
-	if ( ! state.pending && state.models.some( ( m ) => m.role === 'site' ) && state.models.some( ( m ) => m.role === 'scaffold' ) ) await runCheck();
+	if ( canCheck() ) await runCheck();
 
 }
 
@@ -812,6 +829,7 @@ function renderPending() {
 	$( 'btnPendingSkip' ).addEventListener( 'click', () => {
 
 		state.pending = null;
+		markDirty();
 		renderModels();
 
 	} );
@@ -1039,7 +1057,7 @@ $( 'chkTouches' ).addEventListener( 'change', ( e ) => {
 	} else if ( ! state.settings.showTouches ) {
 
 		// нетронутые записи касаний убираем, чтобы они не занимали номера и не попадали в проект
-		const keep = ( r ) => ! isTouch( r.live ? r.live.depth : r.depth ) || r.status !== 'new' || r.comment || r.view;
+		const keep = ( r ) => r.skipped || ! isTouch( r.live ? r.live.depth : r.depth ) || r.status !== 'new' || r.comment || r.view;
 		for ( const r of state.records ) if ( ! keep( r ) && r.live ) r.live.record = null;
 		state.records = state.records.filter( keep );
 		state.nextNumber = state.records.reduce( ( m, r ) => Math.max( m, r.id ), 0 ) + 1;
@@ -1221,7 +1239,7 @@ document.addEventListener( 'keydown', ( e ) => {
 
 window.addEventListener( 'beforeunload', ( e ) => {
 
-	if ( state.dirty && state.records.length ) e.preventDefault();
+	if ( state.dirty ) e.preventDefault();
 
 } );
 

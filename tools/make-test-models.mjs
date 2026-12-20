@@ -183,7 +183,7 @@ function polyIndex( quads ) {
 
 // ---------- площадка ----------
 
-function makeSite( copies = 1 ) {
+function makeSite( copies = 1, floorMesh ) {
 
 	let id = 1000;
 	const objects = [], connections = [];
@@ -234,7 +234,7 @@ function makeSite( copies = 1 ) {
 	}
 
 	const building = model( 'Gebäude 1', root, { t: [ 0, 0, 0 ] } );
-	model( 'Geschossdecke', building, {}, geometry( boxMesh( 0, 0, - 0.3, 30, 12, 0 ) ), concrete );
+	model( 'Geschossdecke', building, {}, geometry( floorMesh ?? boxMesh( 0, 0, - 0.3, 30, 12, 0 ) ), concrete );
 	model( 'Wand Achse A', building, {}, geometry( boxMesh( 0, 0, 0, 30, 0.3, 6 ) ), concrete );
 	model( 'Außenfläche', root, {}, geometry( boxMesh( - 5, - 5, - 0.2, 35, 0, 0 ) ), concrete );
 	// Труба: цилиндр вдоль локальной Z, поворот на 90° вокруг Y кладёт его вдоль X.

@@ -54,6 +54,10 @@ keine Installation, kein Internet. Die Datei kann auf einem Netzlaufwerk liegen.
 Die Eindringtiefe ist eine Schätzung der kleinsten Verschiebung, die das Paar trennt
 (z. B. „Riegel um 124 mm anheben“).
 
+Für eine Prüfung müssen mindestens ein Bestandsmodell und ein Gerüstmodell sichtbar sein.
+Bei einer Teilprüfung bleiben die Einträge ausgeblendeter Modelle im Projekt erhalten.
+Sie erscheinen erst nach einer erneuten Prüfung mit diesen Modellen wieder in der Liste und im Bericht.
+
 ### Kollisionen abarbeiten
 
 - Status: „Neu“, „In Bearbeitung“, „Behoben“, „Zulässig“. Zu jeder Kollision
@@ -86,6 +90,8 @@ Doppelklick setzt den Drehpunkt, Klick zeigt Objektname und Koordinaten.
 „Projekt speichern“ schreibt eine Datei `*.clash.json`: Modellliste, Platzierung,
 Einstellungen, Status, Kommentare und Ansichten. Die Modelle selbst sind nicht
 enthalten – Projektdatei neben die FBX/STL-Dateien auf das Netzlaufwerk legen.
+Beim Speichern bleiben auch die noch nicht geladenen Modelle mit ihrer Platzierung erhalten.
+„Ohne sie fortfahren“ entfernt die ausstehenden Modelle aus der Liste.
 
 Kollegen klicken „Projekt öffnen …“ und wählen die Projektdatei zusammen mit den
 Modelldateien (oder geben die Modelle im nächsten Schritt an). Die Prüfung startet
@@ -101,8 +107,10 @@ vergleicht mit der letzten Prüfung:
 - als „Behoben“ markierte, aber noch vorhandene werden mit „nicht behoben“ markiert;
 - Status und Kommentare der übrigen bleiben erhalten.
 
-Paare werden über die Geometrie (Lage und Abmessungen der Objekte) zugeordnet,
-nicht über Namen – eine neue Nummerierung beim Export stört daher nicht.
+Die Zuordnung berücksichtigt die Anzahl der Eckpunkte, die Lage und die Abmessungen.
+Innerhalb von 30 mm je Koordinate wird die beidseitig nächste Übereinstimmung gewählt.
+Bei gleichem Abstand helfen Datei- und Objektnamen. Bleibt die Zuordnung mehrdeutig,
+wird die Kollision neu angelegt. Bisherige Kommentare bleiben beim alten Eintrag.
 
 ### Berichte
 
@@ -152,9 +160,15 @@ npm test
 ```
 
 ```bash
+npm install --no-save playwright
+npx playwright install chromium
 npm run test-models && node tests/e2e.mjs
 ```
 
 `npm run test-models` erzeugt Testmodelle in `test-data/` mit bekannten
 20 Kollisionen und eine „korrigierte“ Gerüstversion; `tests/e2e.mjs` prüft die
 gebaute Datei in Chromium: erste Prüfung, Status, Projekt, Berichte und erneute Prüfung.
+
+Mit `CHROMIUM_PATH` lässt sich ein vorhandener Chromium-Browser auswählen.
+Wenn der Browser lokale Dateien sperrt, kann `CC_TEST_URL` auf die über einen
+lokalen HTTP-Server bereitgestellte `dist/CollisionsChecker.html` zeigen.

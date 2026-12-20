@@ -1,7 +1,7 @@
 // Отчёт: самодостаточная HTML-страница со снимками (печатается в PDF из браузера)
 // и таблица CSV для Excel. Язык отчёта — немецкий.
 
-import { statusLabel } from './records.js';
+import { statusLabel, depthMm, isTouch } from './records.js';
 
 const esc = ( s ) => String( s ?? '' ).replace( /[&<>"]/g, ( c ) => ( { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } )[ c ] );
 const fmt = ( v ) => v.toLocaleString( 'de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 } );
@@ -21,7 +21,7 @@ export function buildHtmlReport( { title, scaffoldName, user, models, rows, tota
 	const modelRows = models.map( ( m ) => `<tr><th>${m.role === 'site' ? 'Bestandsmodell' : 'Gerüstmodell'}</th><td>${esc( m.name )}</td></tr>` ).join( '' );
 	const card = ( { rec, image } ) => `
 <section class="card">
-	<div class="head"><span class="num">Nr. ${rec.id}</span><span class="chip" style="--c:${STATUS_COLORS[ rec.status ]}">${esc( statusLabel( rec.status ) )}</span><span class="depth">${rec.depth ? `Eindringtiefe ≈ ${Math.round( rec.depth * 1000 )} mm` : ''}</span></div>
+	<div class="head"><span class="num">Nr. ${rec.id}</span><span class="chip" style="--c:${STATUS_COLORS[ rec.status ]}">${esc( statusLabel( rec.status ) )}</span><span class="depth">${! isTouch( rec.depth ) ? `Eindringtiefe ≈ ${depthMm( rec.depth ).toLocaleString( 'de-DE' )} mm` : ''}</span></div>
 	<div class="body">
 		${image ? `<img src="${image}" alt="Ansicht Kollision Nr. ${rec.id}">` : ''}
 		<table>
@@ -86,7 +86,7 @@ export function buildCsv( records ) {
 	for ( const r of records ) {
 
 		lines.push( [
-			r.id, cell( statusLabel( r.status ) ), Math.round( ( r.depth || 0 ) * 1000 ), cell( r.siteName ), cell( r.scaffoldName ),
+			r.id, cell( statusLabel( r.status ) ), num( depthMm( r.depth ) ), cell( r.siteName ), cell( r.scaffoldName ),
 			num( r.point[ 0 ] ), num( r.point[ 1 ] ), num( r.point[ 2 ] ), cell( r.comment ), cell( r.by ), cell( date( r.updated ) ), cell( r.siteModel ), cell( r.scaffoldModel ),
 		].join( ';' ) );
 
